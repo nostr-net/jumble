@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { createRelayReviewDraftEvent } from '@/lib/draft-event'
+import { formatError } from '@/lib/error'
 import { useNostr } from '@/providers/NostrProvider'
 import { Loader2, Star } from 'lucide-react'
 import { NostrEvent } from 'nostr-tools'
@@ -32,12 +33,10 @@ export default function ReviewEditor({
       const evt = await publish(draftEvent)
       onReviewed(evt)
     } catch (error) {
-      if (error instanceof AggregateError) {
-        error.errors.forEach((e) => toast.error(`${t('Failed to review')}: ${e.message}`))
-      } else if (error instanceof Error) {
-        toast.error(`${t('Failed to review')}: ${error.message}`)
-      }
-      console.error(error)
+      const errors = formatError(error)
+      errors.forEach((err) => {
+        toast.error(`${t('Failed to review')}: ${err}`, { duration: 10_000 })
+      })
       return
     } finally {
       setSubmitting(false)
@@ -45,25 +44,25 @@ export default function ReviewEditor({
   }
 
   return (
-    <div className="px-4 space-y-2">
+    <div className="space-y-2 px-4">
       <Textarea
         className="min-h-36"
         placeholder={t('Write a review and pick a star rating')}
         value={review}
         onChange={(e) => setReview(e.target.value)}
       />
-      <div className="flex justify-between items-center">
+      <div className="flex items-center justify-between">
         <div className="flex items-center">
           {Array.from({ length: 5 }).map((_, index) => (
             <div
               key={index}
-              className="pr-2 cursor-pointer"
+              className="cursor-pointer pe-2"
               onMouseEnter={() => setHoverStars(index + 1)}
               onMouseLeave={() => setHoverStars(0)}
             >
               {index < (hoverStars || stars) ? (
                 <Star
-                  className="size-6 text-yellow-400 fill-yellow-400"
+                  className="size-6 fill-yellow-400 text-yellow-400"
                   onClick={() => setStars(index + 1)}
                 />
               ) : (

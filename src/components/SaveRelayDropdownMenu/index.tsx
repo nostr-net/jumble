@@ -1,11 +1,5 @@
+import dialogService from '@/services/dialog.service'
 import { Button } from '@/components/ui/button'
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerOverlay,
-  DrawerTitle
-} from '@/components/ui/drawer'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Modal, ModalContent, ModalTitle } from '@/components/ui/modal'
 import { Separator } from '@/components/ui/separator'
 import { normalizeUrl } from '@/lib/url'
 import { useFavoriteRelays } from '@/providers/FavoriteRelaysProvider'
@@ -34,23 +29,29 @@ export default function SaveRelayDropdownMenu({
 }) {
   const { t } = useTranslation()
   const { isSmallScreen } = useScreenSize()
-  const { favoriteRelays, relaySets } = useFavoriteRelays()
+  const { favoriteRelays, relaySets, isLoadingFavorites, isLoadingRelaySets } = useFavoriteRelays()
   const normalizedUrls = useMemo(() => urls.map((url) => normalizeUrl(url)).filter(Boolean), [urls])
   const alreadySaved = useMemo(() => {
     return (
       normalizedUrls.every((url) => favoriteRelays.includes(url)) ||
       relaySets.some((set) => normalizedUrls.every((url) => set.relayUrls.includes(url)))
     )
-  }, [relaySets, normalizedUrls])
+  }, [favoriteRelays, relaySets, normalizedUrls])
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
 
   const trigger = bigButton ? (
-    <Button variant="ghost" size="titlebar-icon" onClick={() => setIsDrawerOpen(true)}>
+    <Button
+      disabled={isLoadingFavorites}
+      variant="ghost"
+      size="titlebar-icon"
+      onClick={() => setIsDrawerOpen(true)}
+    >
       <Star className={alreadySaved ? 'fill-primary stroke-primary' : ''} />
     </Button>
   ) : (
     <button
-      className="enabled:hover:text-primary [&_svg]:size-5 pr-0 pt-0.5"
+      disabled={isLoadingFavorites}
+      className="enabled:hover:text-primary pe-0 pt-0.5 [&_svg]:size-5"
       onClick={(e) => {
         e.stopPropagation()
         setIsDrawerOpen(true)
@@ -60,27 +61,32 @@ export default function SaveRelayDropdownMenu({
     </button>
   )
 
+  if (isLoadingFavorites) return trigger
+
+  const setItems = isLoadingRelaySets ? (
+    <div className="text-muted-foreground px-2 py-1 text-sm">{t('loading...')}</div>
+  ) : (
+    relaySets.map((set) => <RelaySetItem key={set.id} set={set} urls={normalizedUrls} />)
+  )
+
   if (isSmallScreen) {
     return (
       <div>
         {trigger}
-        <div onClick={(e) => e.stopPropagation()}>
-          <Drawer open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
-            <DrawerOverlay onClick={() => setIsDrawerOpen(false)} />
-            <DrawerContent hideOverlay>
-              <DrawerHeader>
-                <DrawerTitle>{t('Save to')} ...</DrawerTitle>
-              </DrawerHeader>
+        <div>
+          <Modal open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
+            <ModalContent>
+              <div className="grid gap-1.5 p-4 text-center sm:text-start">
+                <ModalTitle>{t('Save to')} ...</ModalTitle>
+              </div>
               <div className="py-2">
                 <RelayItem urls={normalizedUrls} />
-                {relaySets.map((set) => (
-                  <RelaySetItem key={set.id} set={set} urls={normalizedUrls} />
-                ))}
+                {setItems}
                 <Separator />
-                <SaveToNewSet urls={normalizedUrls} />
+                {!isLoadingRelaySets && <SaveToNewSet urls={normalizedUrls} />}
               </div>
-            </DrawerContent>
-          </Drawer>
+            </ModalContent>
+          </Modal>
         </div>
       </div>
     )
@@ -95,11 +101,9 @@ export default function SaveRelayDropdownMenu({
         <DropdownMenuLabel>{t('Save to')} ...</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <RelayItem urls={normalizedUrls} />
-        {relaySets.map((set) => (
-          <RelaySetItem key={set.id} set={set} urls={normalizedUrls} />
-        ))}
+        {setItems}
         <DropdownMenuSeparator />
-        <SaveToNewSet urls={normalizedUrls} />
+        {!isLoadingRelaySets && <SaveToNewSet urls={normalizedUrls} />}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -108,6 +112,7 @@ export default function SaveRelayDropdownMenu({
 function RelayItem({ urls }: { urls: string[] }) {
   const { t } = useTranslation()
   const { isSmallScreen } = useScreenSize()
+  const { checkLogin } = useNostr()
   const { favoriteRelays, addFavoriteRelays, deleteFavoriteRelays } = useFavoriteRelays()
   const saved = useMemo(
     () => urls.every((url) => favoriteRelays.includes(url)),
@@ -115,6 +120,7 @@ function RelayItem({ urls }: { urls: string[] }) {
   )
 
   const handleClick = async () => {
+    checkLogin()
     if (saved) {
       await deleteFavoriteRelays(urls)
     } else {
@@ -186,12 +192,12 @@ function SaveToNewSet({ urls }: { urls: string[] }) {
   const { pubkey, startLogin } = useNostr()
   const { createRelaySet } = useFavoriteRelays()
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!pubkey) {
       startLogin()
       return
     }
-    const newSetName = prompt(t('Enter a name for the new relay set'))
+    const newSetName = await dialogService.prompt(t('Enter a name for the new relay set'))
     if (newSetName) {
       createRelaySet(newSetName, urls)
     }

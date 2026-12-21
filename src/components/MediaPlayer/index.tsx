@@ -1,23 +1,67 @@
+import { cn } from '@/lib/utils'
 import { useContentPolicy } from '@/providers/ContentPolicyProvider'
+import blossomService from '@/services/blossom.service'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import AudioPlayer from '../AudioPlayer'
 import VideoPlayer from '../VideoPlayer'
 import ExternalLink from '../ExternalLink'
+import { getVideoDisplayStyle, VideoSize } from '../VideoPlayer/display-size'
+
+const AUDIO_EXTENSIONS = ['mp3', 'wav', 'flac', 'aac', 'm4a', 'opus', 'wma']
+
+type MediaInfo = { type: 'video'; dim: VideoSize } | { type: 'audio' }
+
+function probeMediaType(url: string): Promise<MediaInfo | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video')
+    video.src = url
+    video.preload = 'metadata'
+
+    const cleanup = () => {
+      video.onloadedmetadata = null
+      video.onerror = null
+      video.src = ''
+    }
+
+    video.onloadedmetadata = () => {
+      const info: MediaInfo =
+        video.videoWidth > 0 && video.videoHeight > 0
+          ? { type: 'video', dim: { width: video.videoWidth, height: video.videoHeight } }
+          : { type: 'audio' }
+      cleanup()
+      resolve(info)
+    }
+    video.onerror = () => {
+      cleanup()
+      resolve(null)
+    }
+  })
+}
 
 export default function MediaPlayer({
   src,
+  pubkey,
   className,
-  mustLoad = false
+  mustLoad = false,
+  dim
 }: {
   src: string
+  pubkey?: string
   className?: string
   mustLoad?: boolean
+  dim?: { width: number; height: number }
 }) {
   const { t } = useTranslation()
   const { autoLoadMedia } = useContentPolicy()
   const [display, setDisplay] = useState(autoLoadMedia)
-  const [mediaType, setMediaType] = useState<'video' | 'audio' | null>(null)
+  const [detectedMedia, setDetectedMedia] = useState<{
+    src: string
+    pubkey?: string
+    info: MediaInfo
+  } | null>(null)
+  const mediaInfo =
+    detectedMedia?.src === src && detectedMedia.pubkey === pubkey ? detectedMedia.info : null
   const [error, setError] = useState(false)
 
   useEffect(() => {
@@ -30,40 +74,56 @@ export default function MediaPlayer({
 
   useEffect(() => {
     if (!mustLoad && !display) {
-      setMediaType(null)
+      setDetectedMedia(null)
       return
     }
     if (!src) {
-      setMediaType(null)
+      setDetectedMedia(null)
       return
     }
 
-    const url = new URL(src)
-    const extension = url.pathname.split('.').pop()?.toLowerCase()
+    let cancelled = false
+    setError(false)
 
-    if (extension && ['mp3', 'wav', 'flac', 'aac', 'm4a', 'opus', 'wma'].includes(extension)) {
-      setMediaType('audio')
-      return
+    const detect = async () => {
+      let extension: string | undefined
+      try {
+        extension = new URL(src).pathname.split('.').pop()?.toLowerCase()
+      } catch {
+        // ignore
+      }
+      if (extension && AUDIO_EXTENSIONS.includes(extension)) {
+        if (!cancelled) setDetectedMedia({ src, pubkey, info: { type: 'audio' } })
+        return
+      }
+
+      let probeUrl = pubkey ? await blossomService.getValidUrl(src, pubkey) : src
+      if (cancelled) return
+
+      while (!cancelled) {
+        const info = await probeMediaType(probeUrl)
+        if (cancelled) return
+        if (info) {
+          setDetectedMedia({ src, pubkey, info })
+          blossomService.markAsSuccess(src, probeUrl)
+          return
+        }
+        const nextUrl = pubkey ? await blossomService.tryNextUrl(src) : null
+        if (cancelled) return
+        if (!nextUrl) {
+          setError(true)
+          return
+        }
+        probeUrl = nextUrl
+      }
     }
 
-    const video = document.createElement('video')
-    video.src = src
-    video.preload = 'metadata'
-    video.crossOrigin = 'anonymous'
-
-    video.onloadedmetadata = () => {
-      setError(false)
-      setMediaType(video.videoWidth > 0 || video.videoHeight > 0 ? 'video' : 'audio')
-    }
-
-    video.onerror = () => {
-      setError(true)
-    }
+    detect()
 
     return () => {
-      video.src = ''
+      cancelled = true
     }
-  }, [src, display, mustLoad])
+  }, [src, pubkey, display, mustLoad])
 
   if (error) {
     return <ExternalLink url={src} />
@@ -72,7 +132,7 @@ export default function MediaPlayer({
   if (!mustLoad && !display) {
     return (
       <div
-        className="text-primary hover:underline truncate w-fit cursor-pointer"
+        className="text-primary w-fit cursor-pointer truncate hover:underline"
         onClick={(e) => {
           e.stopPropagation()
           setDisplay(true)
@@ -83,13 +143,18 @@ export default function MediaPlayer({
     )
   }
 
-  if (!mediaType) {
-    return null
+  if (!mediaInfo) {
+    return (
+      <div
+        className={cn('bg-muted block overflow-hidden rounded-xl border', className)}
+        style={getVideoDisplayStyle(dim)}
+      />
+    )
   }
 
-  if (mediaType === 'video') {
-    return <VideoPlayer src={src} className={className} />
+  if (mediaInfo.type === 'video') {
+    return <VideoPlayer src={src} pubkey={pubkey} className={className} dim={mediaInfo.dim} />
   }
 
-  return <AudioPlayer src={src} className={className} />
+  return <AudioPlayer src={src} pubkey={pubkey} className={className} />
 }

@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
+import { useBlossomUrl } from '@/hooks/useBlossomUrl'
 import { cn } from '@/lib/utils'
 import mediaManager from '@/services/media-manager.service'
 import { Minimize2, Pause, Play, X } from 'lucide-react'
@@ -8,6 +9,7 @@ import ExternalLink from '../ExternalLink'
 
 interface AudioPlayerProps {
   src: string
+  pubkey?: string
   autoPlay?: boolean
   startTime?: number
   isMinimized?: boolean
@@ -16,17 +18,18 @@ interface AudioPlayerProps {
 
 export default function AudioPlayer({
   src,
+  pubkey,
   autoPlay = false,
   startTime,
   isMinimized = false,
   className
 }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null)
+  const { url: audioUrl, error, handleError, markSuccess } = useBlossomUrl(src, pubkey)
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [error, setError] = useState(false)
-  const seekTimeoutRef = useRef<NodeJS.Timeout>()
+  const seekTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const isSeeking = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -49,9 +52,18 @@ export default function AudioPlayer({
       }
     }
     const updateDuration = () => setDuration(audio.duration)
-    const handleEnded = () => setIsPlaying(false)
-    const handlePause = () => setIsPlaying(false)
-    const handlePlay = () => setIsPlaying(true)
+    const handleEnded = () => {
+      setIsPlaying(false)
+      mediaManager.registerPaused(audio)
+    }
+    const handlePause = () => {
+      setIsPlaying(false)
+      mediaManager.registerPaused(audio)
+    }
+    const handlePlay = () => {
+      setIsPlaying(true)
+      mediaManager.registerPlaying(audio)
+    }
 
     audio.addEventListener('timeupdate', updateTime)
     audio.addEventListener('loadedmetadata', updateDuration)
@@ -65,6 +77,7 @@ export default function AudioPlayer({
       audio.removeEventListener('ended', handleEnded)
       audio.removeEventListener('pause', handlePause)
       audio.removeEventListener('play', handlePlay)
+      mediaManager.pause(audio)
     }
   }, [])
 
@@ -77,7 +90,7 @@ export default function AudioPlayer({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) {
-          audio.pause()
+          mediaManager.pause(audio)
         }
       },
       { threshold: 1 }
@@ -95,12 +108,11 @@ export default function AudioPlayer({
     if (!audio) return
 
     if (isPlaying) {
-      audio.pause()
+      mediaManager.pause(audio)
       setIsPlaying(false)
     } else {
-      audio.play()
-      setIsPlaying(true)
       mediaManager.play(audio)
+      setIsPlaying(true)
     }
   }
 
@@ -129,20 +141,27 @@ export default function AudioPlayer({
     <div
       ref={containerRef}
       className={cn(
-        'flex items-center gap-3 py-2 px-2 border rounded-full max-w-md bg-background',
+        'bg-background flex max-w-md items-center gap-3 rounded-full border px-2 py-2',
         className
       )}
+      data-clickable-card
       onClick={(e) => e.stopPropagation()}
     >
-      <audio ref={audioRef} src={src} preload="metadata" onError={() => setError(false)} />
+      <audio
+        ref={audioRef}
+        src={audioUrl}
+        preload="metadata"
+        onError={handleError}
+        onLoadedMetadata={markSuccess}
+      />
 
       {/* Play/Pause Button */}
-      <Button size="icon" className="rounded-full shrink-0" onClick={togglePlay}>
+      <Button size="icon" className="shrink-0 rounded-full" onClick={togglePlay}>
         {isPlaying ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
       </Button>
 
       {/* Progress Section */}
-      <div className="flex-1 relative">
+      <div className="relative flex-1">
         <Slider
           value={[currentTime]}
           max={duration || 100}
@@ -153,14 +172,14 @@ export default function AudioPlayer({
         />
       </div>
 
-      <div className="text-sm font-mono text-muted-foreground">
+      <div className="text-muted-foreground font-mono text-sm">
         {formatTime(Math.max(duration - currentTime, 0))}
       </div>
       {isMinimized ? (
         <Button
           variant="ghost"
           size="icon"
-          className="rounded-full shrink-0 text-muted-foreground"
+          className="text-muted-foreground shrink-0 rounded-full"
           onClick={() => mediaManager.stopAudioBackground()}
         >
           <X />
@@ -169,8 +188,10 @@ export default function AudioPlayer({
         <Button
           variant="ghost"
           size="icon"
-          className="rounded-full shrink-0 text-muted-foreground"
-          onClick={() => mediaManager.playAudioBackground(src, audioRef.current?.currentTime || 0)}
+          className="text-muted-foreground shrink-0 rounded-full"
+          onClick={() =>
+            mediaManager.playAudioBackground(src, audioRef.current?.currentTime || 0, pubkey)
+          }
         >
           <Minimize2 />
         </Button>

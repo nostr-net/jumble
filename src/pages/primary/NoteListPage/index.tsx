@@ -1,38 +1,36 @@
-import { useSecondaryPage } from '@/PageManager'
-import PostEditor from '@/components/PostEditor'
+import { usePrimaryPage } from '@/PageManager'
+import FollowingFeed from '@/components/FollowingFeed'
+import { FeedSummaryScope } from '@/components/FeedSummary'
 import RelayInfo from '@/components/RelayInfo'
 import { Button } from '@/components/ui/button'
 import PrimaryPageLayout from '@/layouts/PrimaryPageLayout'
-import { toSearch } from '@/lib/link'
 import { useCurrentRelays } from '@/providers/CurrentRelaysProvider'
 import { useFeed } from '@/providers/FeedProvider'
 import { useNostr } from '@/providers/NostrProvider'
-import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { TPageRef } from '@/types'
-import { Info, PencilLine, Search } from 'lucide-react'
+import { Info, LogIn, Search, Sparkles } from 'lucide-react'
 import {
-  Dispatch,
   forwardRef,
-  SetStateAction,
   useEffect,
+  useLayoutEffect,
   useImperativeHandle,
   useRef,
   useState
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import FeedButton from './FeedButton'
-import FollowingFeed from './FollowingFeed'
 import HashtagFeed from './HashtagFeed'
+import PinnedFeed from './PinnedFeed'
 import RelaysFeed from './RelaysFeed'
 
-const NoteListPage = forwardRef((_, ref) => {
+const NoteListPage = forwardRef<TPageRef>((_, ref) => {
   const { t } = useTranslation()
   const { addRelayUrls, removeRelayUrls } = useCurrentRelays()
   const layoutRef = useRef<TPageRef>(null)
-  const { pubkey, checkLogin } = useNostr()
   const { feedInfo, relayUrls, isReady } = useFeed()
   const [showRelayDetails, setShowRelayDetails] = useState(false)
-  useImperativeHandle(ref, () => layoutRef.current)
+
+  useImperativeHandle(ref, () => layoutRef.current as TPageRef)
 
   useEffect(() => {
     if (layoutRef.current) {
@@ -40,7 +38,7 @@ const NoteListPage = forwardRef((_, ref) => {
     }
   }, [JSON.stringify(relayUrls), feedInfo])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (relayUrls.length) {
       addRelayUrls(relayUrls)
       return () => {
@@ -49,19 +47,17 @@ const NoteListPage = forwardRef((_, ref) => {
     }
   }, [relayUrls])
 
-  let content: React.ReactNode = null
+  let content: React.ReactNode
   if (!isReady) {
-    content = <div className="text-center text-sm text-muted-foreground">{t('loading...')}</div>
-  } else if (feedInfo.feedType === 'following' && !pubkey) {
     content = (
-      <div className="flex justify-center w-full">
-        <Button size="lg" onClick={() => checkLogin()}>
-          {t('Please login to view following feed')}
-        </Button>
-      </div>
+      <div className="text-muted-foreground pt-3 text-center text-sm">{t('loading...')}</div>
     )
+  } else if (!feedInfo) {
+    content = <WelcomeGuide />
   } else if (feedInfo.feedType === 'following') {
     content = <FollowingFeed />
+  } else if (feedInfo.feedType === 'pinned') {
+    content = <PinnedFeed />
   } else if (feedInfo.feedType === 'hashtag') {
     content = <HashtagFeed />
   } else {
@@ -75,100 +71,76 @@ const NoteListPage = forwardRef((_, ref) => {
     )
   }
 
+  const showInfoToggle = feedInfo?.feedType === 'relay' && !!feedInfo.id
+  const infoToggle = showInfoToggle ? (
+    <Button
+      variant="toggle"
+      size="titlebar-icon"
+      aria-pressed={showRelayDetails}
+      onClick={(e) => {
+        e.stopPropagation()
+        setShowRelayDetails((show) => !show)
+        if (!showRelayDetails) {
+          layoutRef?.current?.scrollToTop('smooth')
+        }
+      }}
+    >
+      <Info />
+    </Button>
+  ) : null
+
   return (
     <PrimaryPageLayout
       pageName="home"
       ref={layoutRef}
       titlebar={
-        <NoteListPageTitlebar
-          layoutRef={layoutRef}
-          showRelayDetails={showRelayDetails}
-          setShowRelayDetails={
-            feedInfo.feedType === 'relay' && !!feedInfo.id ? setShowRelayDetails : undefined
-          }
-        />
+        <div className="flex h-full items-center justify-between gap-1">
+          <FeedButton className="w-0 max-w-fit flex-1" />
+          <div className="flex shrink-0 items-center gap-1">{infoToggle}</div>
+        </div>
       }
+      title={<FeedButton className="max-w-full" compact />}
+      controls={infoToggle}
       displayScrollToTopButton
     >
-      {content}
+      <FeedSummaryScope>{content}</FeedSummaryScope>
     </PrimaryPageLayout>
   )
 })
 NoteListPage.displayName = 'NoteListPage'
 export default NoteListPage
 
-function NoteListPageTitlebar({
-  layoutRef,
-  showRelayDetails,
-  setShowRelayDetails
-}: {
-  layoutRef?: React.RefObject<TPageRef>
-  showRelayDetails?: boolean
-  setShowRelayDetails?: Dispatch<SetStateAction<boolean>>
-}) {
-  const { isSmallScreen } = useScreenSize()
+function WelcomeGuide() {
+  const { t } = useTranslation()
+  const { navigate } = usePrimaryPage()
+  const { checkLogin } = useNostr()
 
   return (
-    <div className="flex gap-1 items-center h-full justify-between">
-      <FeedButton className="flex-1 max-w-fit w-0" />
-      <div className="shrink-0 flex gap-1 items-center">
-        {setShowRelayDetails && (
-          <Button
-            variant="ghost"
-            size="titlebar-icon"
-            onClick={(e) => {
-              e.stopPropagation()
-              setShowRelayDetails((show) => !show)
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
+      <div className="space-y-2">
+        <div className="flex w-full items-center justify-center gap-2">
+          <Sparkles className="text-yellow-400" />
+          <h2 className="text-2xl font-bold">{t('Welcome to Jumble')}</h2>
+          <Sparkles className="text-yellow-400" />
+        </div>
+        <p className="text-muted-foreground max-w-md">
+          {t(
+            'Jumble is a client focused on browsing relays. Get started by exploring interesting relays or login to view your following feed.'
+          )}
+        </p>
+      </div>
 
-              if (!showRelayDetails) {
-                layoutRef?.current?.scrollToTop('smooth')
-              }
-            }}
-            className={showRelayDetails ? 'bg-accent/50' : ''}
-          >
-            <Info />
-          </Button>
-        )}
-        {isSmallScreen && (
-          <>
-            <SearchButton />
-            <PostButton />
-          </>
-        )}
+      <div className="flex w-full max-w-md flex-col gap-3 sm:flex-row">
+        <Button size="lg" className="w-full" onClick={() => navigate('search')}>
+          <Search className="size-5" />
+          {t('Explore')}
+        </Button>
+
+        <Button size="lg" className="w-full" variant="outline" onClick={() => checkLogin()}>
+          <LogIn className="size-5" />
+          {t('Login')}
+        </Button>
       </div>
     </div>
-  )
-}
-
-function PostButton() {
-  const { checkLogin } = useNostr()
-  const [open, setOpen] = useState(false)
-
-  return (
-    <>
-      <Button
-        variant="ghost"
-        size="titlebar-icon"
-        onClick={(e) => {
-          e.stopPropagation()
-          checkLogin(() => {
-            setOpen(true)
-          })
-        }}
-      >
-        <PencilLine />
-      </Button>
-      <PostEditor open={open} setOpen={setOpen} />
-    </>
-  )
-}
-
-function SearchButton() {
-  const { push } = useSecondaryPage()
-
-  return (
-    <Button variant="ghost" size="titlebar-icon" onClick={() => push(toSearch())}>
-      <Search />
-    </Button>
   )
 }

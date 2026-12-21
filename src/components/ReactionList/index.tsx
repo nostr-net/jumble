@@ -1,11 +1,11 @@
-import { useSecondaryPage } from '@/PageManager'
-import { useNoteStatsById } from '@/hooks/useNoteStatsById'
-import { toProfile } from '@/lib/link'
+import { useFilteredLikes } from '@/hooks/useFilteredLikes'
+import { useStuff } from '@/hooks/useStuff'
+import { toNote } from '@/lib/link'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
-import { useUserTrust } from '@/providers/UserTrustProvider'
 import { Event } from 'nostr-tools'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import NavigableCard from '@/components/NavigableCard'
 import Emoji from '../Emoji'
 import { FormattedTimestamp } from '../FormattedTimestamp'
 import Nip05 from '../Nip05'
@@ -14,17 +14,15 @@ import Username from '../Username'
 
 const SHOW_COUNT = 20
 
-export default function ReactionList({ event }: { event: Event }) {
+export default function ReactionList({ stuff }: { stuff: Event | string }) {
   const { t } = useTranslation()
-  const { push } = useSecondaryPage()
   const { isSmallScreen } = useScreenSize()
-  const { hideUntrustedInteractions, isUserTrusted } = useUserTrust()
-  const noteStats = useNoteStatsById(event.id)
-  const filteredLikes = useMemo(() => {
-    return (noteStats?.likes ?? [])
-      .filter((like) => !hideUntrustedInteractions || isUserTrusted(like.pubkey))
-      .sort((a, b) => b.created_at - a.created_at)
-  }, [noteStats, event.id, hideUntrustedInteractions, isUserTrusted])
+  const { stuffKey } = useStuff(stuff)
+  const likes = useFilteredLikes(stuffKey)
+  const filteredLikes = useMemo(
+    () => [...likes].sort((a, b) => b.created_at - a.created_at),
+    [likes]
+  )
 
   const [showCount, setShowCount] = useState(SHOW_COUNT)
   const bottomRef = useRef<HTMLDivElement | null>(null)
@@ -44,14 +42,15 @@ export default function ReactionList({ event }: { event: Event }) {
   return (
     <div className="min-h-[80vh]">
       {filteredLikes.slice(0, showCount).map((like) => (
-        <div
+        <NavigableCard
           key={like.id}
-          className="px-4 py-3 border-b transition-colors clickable flex items-center gap-3"
-          onClick={() => push(toProfile(like.pubkey))}
+          className="clickable flex items-center gap-3 border-b px-4 py-3 transition-colors"
+          to={toNote(like.eventId)}
         >
-          <div className="w-6 flex flex-col items-center">
+          <div className="flex w-6 flex-col items-center">
             <Emoji
               emoji={like.emoji}
+              clickable
               classNames={{
                 text: 'text-xl'
               }}
@@ -60,13 +59,13 @@ export default function ReactionList({ event }: { event: Event }) {
 
           <UserAvatar userId={like.pubkey} size="medium" className="shrink-0" />
 
-          <div className="flex-1 w-0">
+          <div className="w-0 flex-1">
             <Username
               userId={like.pubkey}
-              className="text-sm font-semibold text-muted-foreground hover:text-foreground max-w-fit truncate"
+              className="text-muted-foreground hover:text-foreground max-w-fit truncate text-sm font-semibold"
               skeletonClassName="h-3"
             />
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+            <div className="text-muted-foreground flex items-center gap-1 text-sm">
               <Nip05 pubkey={like.pubkey} append="·" />
               <FormattedTimestamp
                 timestamp={like.created_at}
@@ -75,12 +74,12 @@ export default function ReactionList({ event }: { event: Event }) {
               />
             </div>
           </div>
-        </div>
+        </NavigableCard>
       ))}
 
       <div ref={bottomRef} />
 
-      <div className="text-sm mt-2 text-center text-muted-foreground">
+      <div className="text-muted-foreground mt-2 text-center text-sm">
         {filteredLikes.length > 0 ? t('No more reactions') : t('No reactions yet')}
       </div>
     </div>

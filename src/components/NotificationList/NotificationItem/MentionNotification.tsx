@@ -1,8 +1,6 @@
 import ParentNotePreview from '@/components/ParentNotePreview'
 import { NOTIFICATION_LIST_STYLE } from '@/constants'
-import { getEmbeddedPubkeys, getParentBech32Id } from '@/lib/event'
-import { toNote } from '@/lib/link'
-import { useSecondaryPage } from '@/PageManager'
+import { getEmbeddedPubkeys, getParentStuff } from '@/lib/event'
 import { useNostr } from '@/providers/NostrProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import { AtSign, MessageCircle, Quote } from 'lucide-react'
@@ -13,13 +11,14 @@ import Notification from './Notification'
 
 export function MentionNotification({
   notification,
-  isNew = false
+  isNew = false,
+  onVisibilityChange
 }: {
   notification: Event
   isNew?: boolean
+  onVisibilityChange?: (isVisible: boolean) => void
 }) {
   const { t } = useTranslation()
-  const { push } = useSecondaryPage()
   const { pubkey } = useNostr()
   const { notificationListStyle } = useUserPreferences()
   const isMention = useMemo(() => {
@@ -27,16 +26,20 @@ export function MentionNotification({
     const mentions = getEmbeddedPubkeys(notification)
     return mentions.includes(pubkey)
   }, [pubkey, notification])
-  const parentEventId = useMemo(() => getParentBech32Id(notification), [notification])
-
+  const { parentEventId, parentExternalContent } = useMemo(() => {
+    return getParentStuff(notification)
+  }, [notification])
+  const isReply = Boolean(parentEventId || parentExternalContent)
+  const isDetailed = notificationListStyle === NOTIFICATION_LIST_STYLE.DETAILED
+  const showReplyIcon = isDetailed ? isReply : !isMention && Boolean(parentEventId)
   return (
     <Notification
       notificationId={notification.id}
       icon={
-        isMention ? (
-          <AtSign size={24} className="text-pink-400" />
-        ) : parentEventId ? (
+        showReplyIcon ? (
           <MessageCircle size={24} className="text-blue-400" />
+        ) : isMention ? (
+          <AtSign size={24} className="text-pink-400" />
         ) : (
           <Quote size={24} className="text-green-400" />
         )
@@ -45,23 +48,16 @@ export function MentionNotification({
       sentAt={notification.created_at}
       targetEvent={notification}
       middle={
-        notificationListStyle === NOTIFICATION_LIST_STYLE.DETAILED &&
-        parentEventId && (
-          <ParentNotePreview
-            eventId={parentEventId}
-            className=""
-            onClick={(e) => {
-              e.stopPropagation()
-              push(toNote(parentEventId))
-            }}
-          />
+        isDetailed && (
+          <ParentNotePreview eventId={parentEventId} externalContent={parentExternalContent} />
         )
       }
       description={
-        isMention ? t('mentioned you in a note') : parentEventId ? '' : t('quoted your note')
+        isReply ? t('replied') : isMention ? t('mentioned you in a note') : t('quoted your note')
       }
       isNew={isNew}
       showStats
+      onVisibilityChange={onVisibilityChange}
     />
   )
 }

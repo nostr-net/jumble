@@ -18,8 +18,8 @@ export default function BottomNavigationBarItem({
   return (
     <Button
       className={cn(
-        'flex shadow-none items-center bg-transparent w-full h-12 p-3 m-0 rounded-lg [&_svg]:size-6',
-        active && 'text-primary hover:text-primary'
+        'hover:text-muted-foreground m-0 flex h-12 w-full items-center rounded-lg bg-transparent p-3 shadow-none [&_svg]:size-6',
+        active ? 'text-foreground' : 'text-muted-foreground'
       )}
       variant="ghost"
       onClick={onClick}

@@ -1,7 +1,9 @@
+import AccountDataLoading from '@/components/AccountDataLoading'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { SettingsRow } from '@/components/ui/settings'
 import { createProfileDraftEvent } from '@/lib/draft-event'
+import { formatError } from '@/lib/error'
 import { isEmail } from '@/lib/utils'
 import { useNostr } from '@/providers/NostrProvider'
 import { Loader } from 'lucide-react'
@@ -11,17 +13,25 @@ import { toast } from 'sonner'
 
 export default function LightningAddressInput() {
   const { t } = useTranslation()
-  const { profile, profileEvent, publish, updateProfileEvent } = useNostr()
-  const [lightningAddress, setLightningAddress] = useState('')
-  const [hasChanged, setHasChanged] = useState(false)
+  const {
+    account,
+    profile,
+    profileEvent,
+    isAccountDataReady,
+    retryAccountRead,
+    publish,
+    updateProfileEvent
+  } = useNostr()
+  const [draftAddress, setDraftAddress] = useState<string>()
+  const lightningAddress = draftAddress ?? profile?.lightningAddress ?? ''
+  const hasChanged = draftAddress !== undefined
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (profile) {
-      setLightningAddress(profile.lightningAddress || '')
-    }
-  }, [profile])
+    setDraftAddress(undefined)
+  }, [account])
 
+  if (retryAccountRead) return <AccountDataLoading />
   if (!profile || !profileEvent) {
     return null
   }
@@ -45,28 +55,40 @@ export default function LightningAddressInput() {
       JSON.stringify(profileContent),
       profileEvent?.tags
     )
-    const newProfileEvent = await publish(profileDraftEvent)
-    await updateProfileEvent(newProfileEvent)
-    setSaving(false)
+    try {
+      const newProfileEvent = await publish(profileDraftEvent)
+      await updateProfileEvent(newProfileEvent)
+      setDraftAddress((value) => (value === lightningAddress ? undefined : value))
+    } catch (error) {
+      const errors = formatError(error)
+      errors.forEach((err) => {
+        toast.error(`${t('Failed to update profile with Lightning Address')}: ${err}`, {
+          duration: 10_000
+        })
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
-    <div className="w-full space-y-1">
-      <Label htmlFor="ln-address">{t('Lightning Address (or LNURL)')}</Label>
+    <SettingsRow layout="stacked" title={t('Lightning Address (or LNURL)')} htmlFor="ln-address">
       <div className="flex w-full items-center gap-2">
         <Input
           id="ln-address"
+          disabled={!isAccountDataReady}
           placeholder="xxxxxxxx@xxx.xxx"
           value={lightningAddress}
-          onChange={(e) => {
-            setLightningAddress(e.target.value)
-            setHasChanged(true)
-          }}
+          onChange={(e) => setDraftAddress(e.target.value)}
         />
-        <Button onClick={handleSave} disabled={saving || !hasChanged} className="w-20">
+        <Button
+          onClick={handleSave}
+          disabled={!isAccountDataReady || saving || !hasChanged}
+          className="w-20"
+        >
           {saving ? <Loader className="animate-spin" /> : t('Save')}
         </Button>
       </div>
-    </div>
+    </SettingsRow>
   )
 }

@@ -1,28 +1,15 @@
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerOverlay,
-  DrawerTitle
-} from '@/components/ui/drawer'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { getEventKey } from '@/lib/event'
 import { useNostr } from '@/providers/NostrProvider'
-import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { useZap } from '@/providers/ZapProvider'
 import lightning from '@/services/lightning.service'
-import noteStatsService from '@/services/note-stats.service'
+import stuffStatsService from '@/services/stuff-stats.service'
 import { Loader } from 'lucide-react'
 import { NostrEvent } from 'nostr-tools'
-import { Dispatch, SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
+import { Dispatch, SetStateAction, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import UserAvatar from '../UserAvatar'
@@ -44,67 +31,18 @@ export default function ZapDialog({
   defaultComment?: string
 }) {
   const { t } = useTranslation()
-  const { isSmallScreen } = useScreenSize()
-  const drawerContentRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    const handleResize = () => {
-      if (drawerContentRef.current) {
-        drawerContentRef.current.style.setProperty('bottom', `env(safe-area-inset-bottom)`)
-      }
-    }
-
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', handleResize)
-      handleResize() // Initial call in case the keyboard is already open
-    }
-
-    return () => {
-      if (window.visualViewport) {
-        window.visualViewport.removeEventListener('resize', handleResize)
-      }
-    }
-  }, [])
-
-  if (isSmallScreen) {
-    return (
-      <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerOverlay onClick={() => setOpen(false)} />
-        <DrawerContent
-          hideOverlay
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          ref={drawerContentRef}
-          className="flex flex-col gap-4 px-4 mb-4"
-        >
-          <DrawerHeader>
-            <DrawerTitle className="flex gap-2 items-center">
-              <div className="shrink-0">{t('Zap to')}</div>
-              <UserAvatar size="small" userId={pubkey} />
-              <Username userId={pubkey} className="truncate flex-1 w-0 text-start h-5" />
-            </DrawerTitle>
-            <DialogDescription></DialogDescription>
-          </DrawerHeader>
-          <ZapDialogContent
-            open={open}
-            setOpen={setOpen}
-            recipient={pubkey}
-            event={event}
-            defaultAmount={defaultAmount}
-            defaultComment={defaultComment}
-          />
-        </DrawerContent>
-      </Drawer>
-    )
-  }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle className="flex gap-2 items-center">
+          <DialogTitle className="flex items-center gap-2">
             <div className="shrink-0">{t('Zap to')}</div>
             <UserAvatar size="small" userId={pubkey} />
-            <Username userId={pubkey} className="truncate flex-1 max-w-fit text-start h-5" />
+            <Username
+              userId={pubkey}
+              className="h-5 min-w-0 flex-1 truncate text-start sm:max-w-fit"
+            />
           </DialogTitle>
         </DialogHeader>
         <ZapDialogContent
@@ -139,6 +77,7 @@ function ZapDialogContent({
   const { defaultZapSats, defaultZapComment } = useZap()
   const [sats, setSats] = useState(defaultAmount ?? defaultZapSats)
   const [comment, setComment] = useState(defaultComment ?? defaultZapComment)
+  const isSelfZap = useMemo(() => pubkey === recipient, [pubkey, recipient])
   const [zapping, setZapping] = useState(false)
   const presetAmounts = useMemo(() => {
     if (i18n.language.startsWith('zh')) {
@@ -188,7 +127,7 @@ function ZapDialogContent({
         return
       }
       if (event) {
-        noteStatsService.addZap(pubkey, event.id, zapResult.invoice, sats, comment)
+        stuffStatsService.addZap(pubkey, getEventKey(event), zapResult.invoice, sats, comment)
       }
     } catch (error) {
       toast.error(`${t('Zap failed')}: ${(error as Error).message}`)
@@ -201,7 +140,7 @@ function ZapDialogContent({
     <>
       {/* Sats slider or input */}
       <div className="flex flex-col items-center">
-        <div className="flex justify-center w-full">
+        <div className="flex w-full justify-center">
           <input
             id="sats"
             value={sats}
@@ -223,11 +162,18 @@ function ZapDialogContent({
                 e.target.setSelectionRange(val.length, val.length)
               })
             }}
-            className="bg-transparent text-center w-full p-0 focus-visible:outline-none text-6xl font-bold"
+            className="w-full bg-transparent p-0 text-center text-6xl font-bold focus-visible:outline-hidden"
           />
         </div>
         <Label htmlFor="sats">{t('Sats')}</Label>
       </div>
+
+      {/* Self-zap easter egg warning */}
+      {isSelfZap && (
+        <div className="rounded-md border border-yellow-200 bg-yellow-50 px-4 py-2 text-center text-sm text-yellow-600 dark:border-yellow-900 dark:bg-yellow-950/30 dark:text-yellow-400">
+          {t('selfZapWarning')}
+        </div>
+      )}
 
       {/* Preset sats buttons */}
       <div className="grid grid-cols-6 gap-2">

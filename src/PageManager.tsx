@@ -1,7 +1,6 @@
+import { useNativeNavigation } from './hooks/use-native-navigation'
 import Sidebar from '@/components/Sidebar'
 import { cn } from '@/lib/utils'
-import NoteListPage from '@/pages/primary/NoteListPage'
-import HomePage from '@/pages/secondary/HomePage'
 import { CurrentRelaysProvider } from '@/providers/CurrentRelaysProvider'
 import { TPageRef } from '@/types'
 import {
@@ -17,25 +16,19 @@ import {
 } from 'react'
 import BackgroundAudio from './components/BackgroundAudio'
 import BottomNavigationBar from './components/BottomNavigationBar'
-import CreateWalletGuideToast from './components/CreateWalletGuideToast'
+import DraftBox from './components/DraftBox'
+import DraftEditorHost from './components/DraftBox/DraftEditorHost'
+import NewPost from './components/NewPost'
 import TooManyRelaysAlertDialog from './components/TooManyRelaysAlertDialog'
+import { isElectron, isNative } from './lib/platform'
 import { normalizeUrl } from './lib/url'
-import BookmarkPage from './pages/primary/BookmarkPage'
-import ExplorePage from './pages/primary/ExplorePage'
-import MePage from './pages/primary/MePage'
-import NotificationListPage from './pages/primary/NotificationListPage'
-import ProfilePage from './pages/primary/ProfilePage'
-import RelayPage from './pages/primary/RelayPage'
-import SearchPage from './pages/primary/SearchPage'
-import SettingsPage from './pages/primary/SettingsPage'
 import { NotificationProvider } from './providers/NotificationProvider'
 import { useScreenSize } from './providers/ScreenSizeProvider'
 import { useTheme } from './providers/ThemeProvider'
 import { useUserPreferences } from './providers/UserPreferencesProvider'
-import { routes } from './routes'
+import { PRIMARY_PAGE_MAP, PRIMARY_PAGE_REF_MAP, TPrimaryPageName } from './routes/primary'
+import { SECONDARY_ROUTES } from './routes/secondary'
 import modalManager from './services/modal-manager.service'
-
-export type TPrimaryPageName = keyof typeof PRIMARY_PAGE_MAP
 
 type TPrimaryPageContext = {
   navigate: (page: TPrimaryPageName, props?: object) => void
@@ -52,32 +45,9 @@ type TSecondaryPageContext = {
 type TStackItem = {
   index: number
   url: string
-  component: React.ReactElement | null
-  ref: RefObject<TPageRef> | null
-}
-
-const PRIMARY_PAGE_REF_MAP = {
-  home: createRef<TPageRef>(),
-  explore: createRef<TPageRef>(),
-  notifications: createRef<TPageRef>(),
-  me: createRef<TPageRef>(),
-  profile: createRef<TPageRef>(),
-  relay: createRef<TPageRef>(),
-  search: createRef<TPageRef>(),
-  bookmark: createRef<TPageRef>(),
-  settings: createRef<TPageRef>()
-}
-
-const PRIMARY_PAGE_MAP = {
-  home: <NoteListPage ref={PRIMARY_PAGE_REF_MAP.home} />,
-  explore: <ExplorePage ref={PRIMARY_PAGE_REF_MAP.explore} />,
-  notifications: <NotificationListPage ref={PRIMARY_PAGE_REF_MAP.notifications} />,
-  me: <MePage ref={PRIMARY_PAGE_REF_MAP.me} />,
-  profile: <ProfilePage ref={PRIMARY_PAGE_REF_MAP.profile} />,
-  relay: <RelayPage ref={PRIMARY_PAGE_REF_MAP.relay} />,
-  search: <SearchPage ref={PRIMARY_PAGE_REF_MAP.search} />,
-  bookmark: <BookmarkPage ref={PRIMARY_PAGE_REF_MAP.bookmark} />,
-  settings: <SettingsPage ref={PRIMARY_PAGE_REF_MAP.settings} />
+  element: React.ReactElement | null
+  ref: RefObject<TPageRef | null> | null
+  hideBottomBar: boolean
 }
 
 const PrimaryPageContext = createContext<TPrimaryPageContext | undefined>(undefined)
@@ -111,10 +81,28 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
     }
   ])
   const [secondaryStack, setSecondaryStack] = useState<TStackItem[]>([])
-  const { isSmallScreen } = useScreenSize()
+  const bottomBarHidden =
+    secondaryStack.length > 0 && secondaryStack[secondaryStack.length - 1].hideBottomBar
+  const bottomBarOffset = bottomBarHidden ? '0px' : 'calc(env(safe-area-inset-bottom) + 3rem)'
+  const { isSmallScreen, isLargeScreen } = useScreenSize()
   const { themeSetting } = useTheme()
-  const { enableSingleColumnLayout } = useUserPreferences()
+  const { enableSingleColumnLayout, sidebarCollapse } = useUserPreferences()
   const ignorePopStateRef = useRef(false)
+
+  useEffect(() => {
+    if (isSmallScreen) return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        navigatePrimaryPage('search')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isSmallScreen])
 
   useEffect(() => {
     if (['/npub1', '/nprofile1'].some((prefix) => window.location.pathname.startsWith(prefix))) {
@@ -160,6 +148,10 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
           navigatePrimaryPage('relay', { url })
         }
       }
+      const page = searchParams.get('page')
+      if (page && page in PRIMARY_PAGE_MAP) {
+        navigatePrimaryPage(page as TPrimaryPageName)
+      }
     }
 
     const onPopState = (e: PopStateEvent) => {
@@ -204,21 +196,23 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
         const topItem = newStack[newStack.length - 1] as TStackItem | undefined
         if (!topItem) {
           // Create a new stack item if it's not exist (e.g. when the user refreshes the page, the stack will be empty)
-          const { component, ref } = findAndCreateComponent(state.url, state.index)
-          if (component) {
+          const { element, ref, hideBottomBar } = findAndCloneElement(state.url, state.index)
+          if (element) {
             newStack.push({
               index: state.index,
               url: state.url,
-              component,
-              ref
+              element,
+              ref,
+              hideBottomBar: hideBottomBar ?? false
             })
           }
-        } else if (!topItem.component) {
-          // Load the component if it's not cached
-          const { component, ref } = findAndCreateComponent(topItem.url, state.index)
-          if (component) {
-            topItem.component = component
+        } else if (!topItem.element) {
+          // Load the element if it's not cached
+          const { element, ref, hideBottomBar } = findAndCloneElement(topItem.url, state.index)
+          if (element) {
+            topItem.element = element
             topItem.ref = ref
+            topItem.hideBottomBar = hideBottomBar ?? false
           }
         }
         if (newStack.length === 0) {
@@ -236,6 +230,7 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
   }, [])
 
   const navigatePrimaryPage = (page: TPrimaryPageName, props?: any) => {
+    if (!PRIMARY_PAGE_MAP[page]) return
     const needScrollToTop = page === currentPrimaryPage
     setPrimaryPages((prev) => {
       const exists = prev.find((p) => p.name === page)
@@ -289,126 +284,40 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
     popSecondaryPage(-secondaryStack.length)
   }
 
-  if (isSmallScreen) {
-    return (
-      <PrimaryPageContext.Provider
-        value={{
-          navigate: navigatePrimaryPage,
-          current: currentPrimaryPage,
-          display: secondaryStack.length === 0
-        }}
-      >
-        <SecondaryPageContext.Provider
-          value={{
-            push: pushSecondaryPage,
-            pop: popSecondaryPage,
-            currentIndex: secondaryStack.length
-              ? secondaryStack[secondaryStack.length - 1].index
-              : 0
-          }}
-        >
-          <CurrentRelaysProvider>
-            <NotificationProvider>
-              {!!secondaryStack.length &&
-                secondaryStack.map((item, index) => (
-                  <div
-                    key={item.index}
-                    style={{
-                      display: index === secondaryStack.length - 1 ? 'block' : 'none'
-                    }}
-                  >
-                    {item.component}
-                  </div>
-                ))}
-              {primaryPages.map(({ name, element, props }) => (
-                <div
-                  key={name}
-                  style={{
-                    display:
-                      secondaryStack.length === 0 && currentPrimaryPage === name ? 'block' : 'none'
-                  }}
-                >
-                  {props ? cloneElement(element as React.ReactElement, props) : element}
-                </div>
-              ))}
-              <BottomNavigationBar />
-              <TooManyRelaysAlertDialog />
-              <CreateWalletGuideToast />
-            </NotificationProvider>
-          </CurrentRelaysProvider>
-        </SecondaryPageContext.Provider>
-      </PrimaryPageContext.Provider>
-    )
-  }
+  const isWideSecondaryArticleEditor =
+    !enableSingleColumnLayout &&
+    isLargeScreen &&
+    /^\/articles\/(?:new|[^/]+\/edit)(?:[?#]|$)/.test(secondaryStack.at(-1)?.url ?? '')
+  const primaryVisible = !enableSingleColumnLayout || secondaryStack.length === 0
+  const panelClassName = !enableSingleColumnLayout
+    ? cn(
+        'bg-background relative overflow-hidden',
+        themeSetting === 'pure-black' ? 'border-s' : 'rounded-2xl'
+      )
+    : undefined
 
-  if (enableSingleColumnLayout) {
-    return (
-      <PrimaryPageContext.Provider
-        value={{
-          navigate: navigatePrimaryPage,
-          current: currentPrimaryPage,
-          display: secondaryStack.length === 0
-        }}
-      >
-        <SecondaryPageContext.Provider
-          value={{
-            push: pushSecondaryPage,
-            pop: popSecondaryPage,
-            currentIndex: secondaryStack.length
-              ? secondaryStack[secondaryStack.length - 1].index
-              : 0
-          }}
-        >
-          <CurrentRelaysProvider>
-            <NotificationProvider>
-              <div className="flex lg:justify-around w-full">
-                <div className="sticky top-0 lg:w-full flex justify-end self-start h-[var(--vh)]">
-                  <Sidebar />
-                </div>
-                <div className="flex-1 w-0 bg-background border-x lg:flex-auto lg:w-[640px] lg:shrink-0">
-                  {!!secondaryStack.length &&
-                    secondaryStack.map((item, index) => (
-                      <div
-                        key={item.index}
-                        style={{
-                          display: index === secondaryStack.length - 1 ? 'block' : 'none'
-                        }}
-                      >
-                        {item.component}
-                      </div>
-                    ))}
-                  {primaryPages.map(({ name, element, props }) => (
-                    <div
-                      key={name}
-                      style={{
-                        display:
-                          secondaryStack.length === 0 && currentPrimaryPage === name
-                            ? 'block'
-                            : 'none'
-                      }}
-                    >
-                      {props ? cloneElement(element as React.ReactElement, props) : element}
-                    </div>
-                  ))}
-                </div>
-                <div className="hidden lg:w-full lg:block" />
-              </div>
-              <TooManyRelaysAlertDialog />
-              <CreateWalletGuideToast />
-              <BackgroundAudio className="fixed bottom-20 right-0 z-50 w-80 rounded-l-full rounded-r-none overflow-hidden shadow-lg border" />
-            </NotificationProvider>
-          </CurrentRelaysProvider>
-        </SecondaryPageContext.Provider>
-      </PrimaryPageContext.Provider>
-    )
-  }
+  // Keep providers, panels and page wrappers in the same tree positions in every mode.
+  // Reparenting a cached React element still remounts it and loses its local state.
+  useNativeNavigation(secondaryStack.length > 0, (path) => {
+    const url = new URL(path, window.location.origin)
+    if (url.pathname !== '/') {
+      pushSecondaryPage(path)
+      return
+    }
+    const relay = url.searchParams.get('r')
+    if (relay && normalizeUrl(relay)) navigatePrimaryPage('relay', { url: normalizeUrl(relay) })
+    else {
+      const page = url.searchParams.get('page')
+      navigatePrimaryPage(page && page in PRIMARY_PAGE_MAP ? (page as TPrimaryPageName) : 'home')
+    }
+  })
 
   return (
     <PrimaryPageContext.Provider
       value={{
         navigate: navigatePrimaryPage,
         current: currentPrimaryPage,
-        display: true
+        display: primaryVisible && !isWideSecondaryArticleEditor
       }}
     >
       <SecondaryPageContext.Provider
@@ -420,67 +329,123 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
       >
         <CurrentRelaysProvider>
           <NotificationProvider>
-            <div className="flex flex-col items-center bg-surface-background">
+            <div
+              className={cn(
+                !enableSingleColumnLayout && 'bg-surface-background flex flex-col items-center',
+                isSmallScreen && 'safe-area-x'
+              )}
+              style={
+                {
+                  '--bottom-bar-offset': isSmallScreen ? bottomBarOffset : '0px'
+                } as React.CSSProperties
+              }
+            >
               <div
-                className="flex h-[var(--vh)] w-full bg-surface-background"
-                style={{
-                  maxWidth: '1920px'
-                }}
+                className={cn(
+                  'w-full',
+                  !enableSingleColumnLayout && 'bg-surface-background flex h-(--vh) max-w-[1920px]',
+                  enableSingleColumnLayout && !isSmallScreen && 'wide:justify-around flex'
+                )}
               >
-                <Sidebar />
                 <div
                   className={cn(
-                    'grid grid-cols-2 w-full',
-                    themeSetting === 'pure-black' ? '' : 'gap-2 pr-2 py-2'
+                    'shrink-0',
+                    enableSingleColumnLayout &&
+                      cn(
+                        // Fixed widths use the viewport, so account for the scrollbar
+                        // Radix removes (and the physical right margin it adds in RTL).
+                        'wide:w-[calc((100%-var(--removed-body-scroll-bar-size,0px)-640px)/2)] pointer-events-none fixed start-0 top-0 z-10 flex h-(--vh) justify-end rtl:start-[var(--removed-body-scroll-bar-size,0px)]',
+                        sidebarCollapse ? 'w-16' : 'w-52'
+                      ),
+                    isSmallScreen && 'hidden'
+                  )}
+                >
+                  <div className="pointer-events-auto h-full">
+                    <Sidebar />
+                  </div>
+                </div>
+                <div
+                  className={cn(
+                    enableSingleColumnLayout && !isSmallScreen ? 'wide:w-full' : 'hidden',
+                    sidebarCollapse ? 'w-16' : 'w-52'
+                  )}
+                />
+                <div
+                  className={cn(
+                    !enableSingleColumnLayout && 'grid w-full min-w-0 grid-cols-2',
+                    !enableSingleColumnLayout && themeSetting !== 'pure-black' && 'gap-2 py-2 pe-2',
+                    enableSingleColumnLayout &&
+                      !isSmallScreen &&
+                      'bg-background wide:w-[640px] wide:flex-auto wide:shrink-0 min-h-screen w-0 flex-1 border-x'
                   )}
                 >
                   <div
+                    id="primary-page-panel"
                     className={cn(
-                      'bg-background overflow-hidden',
-                      themeSetting === 'pure-black' ? 'border-l' : 'rounded-lg shadow-lg'
+                      panelClassName,
+                      !enableSingleColumnLayout && themeSetting !== 'pure-black' && 'shadow-lg'
                     )}
+                    style={{ display: primaryVisible ? undefined : 'none' }}
                   >
                     {primaryPages.map(({ name, element, props }) => (
                       <div
                         key={name}
-                        className="flex flex-col h-full w-full"
-                        style={{
-                          display: currentPrimaryPage === name ? 'block' : 'none'
-                        }}
+                        className={cn(!enableSingleColumnLayout && 'h-full w-full')}
+                        style={{ display: currentPrimaryPage === name ? 'block' : 'none' }}
                       >
                         {props ? cloneElement(element as React.ReactElement, props) : element}
                       </div>
                     ))}
                   </div>
                   <div
+                    id="secondary-page-panel"
                     className={cn(
-                      'bg-background overflow-hidden',
-                      themeSetting === 'pure-black' ? 'border-l' : 'rounded-lg shadow-lg'
+                      panelClassName,
+                      !enableSingleColumnLayout && secondaryStack.length === 0 && 'bg-surface',
+                      !enableSingleColumnLayout &&
+                        themeSetting !== 'pure-black' &&
+                        secondaryStack.length > 0 &&
+                        'shadow-lg'
                     )}
+                    style={{
+                      display:
+                        enableSingleColumnLayout && !secondaryStack.length ? 'none' : undefined
+                    }}
                   >
                     {secondaryStack.map((item, index) => (
                       <div
                         key={item.index}
-                        className="flex flex-col h-full w-full"
+                        className={cn(!enableSingleColumnLayout && 'h-full w-full')}
                         style={{ display: index === secondaryStack.length - 1 ? 'block' : 'none' }}
                       >
-                        {item.component}
+                        {item.element}
                       </div>
                     ))}
-                    <div
-                      key="home"
-                      className="w-full"
-                      style={{ display: secondaryStack.length === 0 ? 'block' : 'none' }}
-                    >
-                      <HomePage />
-                    </div>
                   </div>
                 </div>
+                <div
+                  className={cn(
+                    enableSingleColumnLayout && !isSmallScreen
+                      ? 'wide:block wide:w-full hidden'
+                      : 'hidden'
+                  )}
+                />
               </div>
+              {isSmallScreen && !bottomBarHidden && <BottomNavigationBar />}
             </div>
             <TooManyRelaysAlertDialog />
-            <CreateWalletGuideToast />
-            <BackgroundAudio className="fixed bottom-20 right-0 z-50 w-80 rounded-l-full rounded-r-none overflow-hidden shadow-lg border" />
+            <BackgroundAudio
+              className={cn(
+                'fixed end-0 z-50 overflow-hidden',
+                isSmallScreen
+                  ? 'safe-area-x bg-background bottom-[calc(env(safe-area-inset-bottom)+3rem)] w-full max-w-none rounded-none border-x-0 border-y [--safe-area-padding:0.5rem]'
+                  : 'bottom-20 w-80 rounded-s-full rounded-e-none border shadow-lg',
+                isSmallScreen && bottomBarHidden && 'hidden'
+              )}
+            />
+            <DraftBox />
+            <DraftEditorHost />
+            <NewPost />
           </NotificationProvider>
         </CurrentRelaysProvider>
       </SecondaryPageContext.Provider>
@@ -501,18 +466,42 @@ export function SecondaryPageLink({
 }) {
   const { push } = useSecondaryPage()
 
+  const linkClassName = cn('cursor-pointer', className)
+  const navigate = (event: React.MouseEvent) => {
+    onClick?.(event)
+    push(to)
+  }
+
+  if (isElectron() || isNative()) {
+    return (
+      <span role="button" className={linkClassName} onClick={navigate}>
+        {children}
+      </span>
+    )
+  }
+
   return (
-    <span
-      className={cn('cursor-pointer', className)}
-      onClick={(e) => {
-        if (onClick) {
-          onClick(e)
+    <a
+      href={to}
+      className={linkClassName}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          !event.currentTarget.contains(event.target as Node) ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return
         }
-        push(to)
+        event.preventDefault()
+        navigate(event)
       }}
     >
       {children}
-    </span>
+    </a>
   )
 }
 
@@ -523,15 +512,19 @@ function isCurrentPage(stack: TStackItem[], url: string) {
   return currentPage.url === url
 }
 
-function findAndCreateComponent(url: string, index: number) {
+function findAndCloneElement(url: string, index: number) {
   const path = url.split('?')[0].split('#')[0]
-  for (const { matcher, element } of routes) {
+  for (const { matcher, element, hideBottomBar } of SECONDARY_ROUTES) {
     const match = matcher(path)
     if (!match) continue
 
     if (!element) return {}
     const ref = createRef<TPageRef>()
-    return { component: cloneElement(element, { ...match.params, index, ref } as any), ref }
+    return {
+      element: cloneElement(element, { ...match.params, index, ref } as any),
+      ref,
+      hideBottomBar
+    }
   }
   return {}
 }
@@ -545,15 +538,21 @@ function pushNewPageToStack(
   const currentItem = stack[stack.length - 1]
   const currentIndex = specificIndex ?? (currentItem ? currentItem.index + 1 : 0)
 
-  const { component, ref } = findAndCreateComponent(url, currentIndex)
-  if (!component) return { newStack: stack, newItem: null }
+  const { element, ref, hideBottomBar } = findAndCloneElement(url, currentIndex)
+  if (!element) return { newStack: stack, newItem: null }
 
-  const newItem = { component, ref, url, index: currentIndex }
+  const newItem: TStackItem = {
+    element,
+    ref,
+    url,
+    index: currentIndex,
+    hideBottomBar: hideBottomBar ?? false
+  }
   const newStack = [...stack, newItem]
-  const lastCachedIndex = newStack.findIndex((stack) => stack.component)
-  // Clear the oldest cached component if there are too many cached components
+  const lastCachedIndex = newStack.findIndex((stack) => stack.element)
+  // Clear the oldest cached element if there are too many cached elements
   if (newStack.length - lastCachedIndex > maxStackSize) {
-    newStack[lastCachedIndex].component = null
+    newStack[lastCachedIndex].element = null
   }
   return { newStack, newItem }
 }

@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import RelayIcon from '../RelayIcon'
+import MailboxRelayIndicator from '../RelayObservations/MailboxRelayIndicator'
 
 export default function MailboxRelay({
   mailboxRelay,
@@ -38,22 +39,24 @@ export default function MailboxRelay({
 
   return (
     <div ref={setNodeRef} style={style} className="flex items-center justify-between">
-      <div className="flex items-center gap-2 flex-1 w-0">
+      <div className="flex w-0 flex-1 items-center gap-2">
         <div
           {...attributes}
           {...listeners}
-          className="cursor-grab active:cursor-grabbing p-2 hover:bg-muted rounded touch-none"
+          className="hover:bg-muted cursor-grab touch-none rounded p-2 active:cursor-grabbing"
           style={{ touchAction: 'none' }}
         >
           <GripVertical size={16} className="text-muted-foreground" />
         </div>
-        <div
-          className="flex items-center gap-2 flex-1 w-0 cursor-pointer"
+        <MailboxRelayIndicator url={mailboxRelay.url} scope={mailboxRelay.scope} />
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-start"
           onClick={() => push(toRelay(mailboxRelay.url))}
         >
           <RelayIcon url={mailboxRelay.url} />
-          <div className="truncate">{mailboxRelay.url}</div>
-        </div>
+          <span className="w-0 flex-1 truncate">{mailboxRelay.url}</span>
+        </button>
       </div>
       <div className="flex items-center gap-4">
         <Select
@@ -72,7 +75,7 @@ export default function MailboxRelay({
         <CircleX
           size={16}
           onClick={() => removeMailboxRelay(mailboxRelay.url)}
-          className="text-muted-foreground hover:text-destructive clickable"
+          className="clickable text-muted-foreground hover:text-destructive"
         />
       </div>
     </div>

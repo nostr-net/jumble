@@ -8,10 +8,12 @@ import { useTranslation } from 'react-i18next'
 
 export function PollResponseNotification({
   notification,
-  isNew = false
+  isNew = false,
+  onVisibilityChange
 }: {
   notification: Event
   isNew?: boolean
+  onVisibilityChange?: (isVisible: boolean) => void
 }) {
   const { t } = useTranslation()
   const eventId = useMemo(() => {
@@ -31,8 +33,11 @@ export function PollResponseNotification({
       sender={notification.pubkey}
       sentAt={notification.created_at}
       targetEvent={pollEvent}
+      targetIsContext
       description={t('voted in your poll')}
+      otherNoteDescription={t('voted in a poll')}
       isNew={isNew}
+      onVisibilityChange={onVisibilityChange}
     />
   )
 }

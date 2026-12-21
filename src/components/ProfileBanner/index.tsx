@@ -1,17 +1,8 @@
 import { generateImageByPubkey } from '@/lib/pubkey'
-import { cn } from '@/lib/utils'
 import { useEffect, useMemo, useState } from 'react'
 import Image from '../Image'
 
-export default function ProfileBanner({
-  pubkey,
-  banner,
-  className
-}: {
-  pubkey: string
-  banner?: string
-  className?: string
-}) {
+export default function ProfileBanner({ pubkey, banner }: { pubkey: string; banner?: string }) {
   const defaultBanner = useMemo(() => generateImageByPubkey(pubkey), [pubkey])
   const [bannerUrl, setBannerUrl] = useState(banner ?? defaultBanner)
 
@@ -27,7 +18,10 @@ export default function ProfileBanner({
     <Image
       image={{ url: bannerUrl, pubkey }}
       alt={`${pubkey} banner`}
-      className={cn('rounded-none', className)}
+      className="w-full"
+      classNames={{
+        wrapper: 'rounded-none aspect-3/1 w-full'
+      }}
       errorPlaceholder={defaultBanner}
     />
   )

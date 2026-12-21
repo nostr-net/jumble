@@ -1,0 +1,104 @@
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { createJoinDraftEvent } from '@/lib/draft-event'
+import { formatError } from '@/lib/error'
+import { useNostr } from '@/providers/NostrProvider'
+import relayMembershipService from '@/services/relay-membership.service'
+import { TRelayInfo } from '@/types'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+export default function JoinDialog({
+  relayInfo,
+  showJoinDialog,
+  setShowJoinDialog,
+  onMembershipStatusChange
+}: {
+  relayInfo: TRelayInfo
+  showJoinDialog: boolean
+  setShowJoinDialog: (open: boolean) => void
+  onMembershipStatusChange: (status: boolean) => void
+}) {
+  const { t } = useTranslation()
+
+  const { publish } = useNostr()
+  const [inviteCode, setInviteCode] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
+
+  const handleJoinSubmit = async () => {
+    setIsLoading(true)
+    try {
+      const draftEvent = createJoinDraftEvent(inviteCode)
+      const joinRequestEvent = await publish(draftEvent, {
+        specifiedRelayUrls: [relayInfo.url]
+      })
+      toast.success(t('Join request sent successfully'))
+      await relayMembershipService.addNewMember(relayInfo.url, joinRequestEvent.pubkey)
+      onMembershipStatusChange(true)
+      setInviteCode('')
+      setShowJoinDialog(false)
+    } catch (error) {
+      const errors = formatError(error)
+      errors.forEach((err) => {
+        toast.error(`${t('Failed to send join request')}: ${err}`, { duration: 10_000 })
+      })
+      return
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const content = (
+    <div className="space-y-2">
+      <Label htmlFor="invite-code">{t('Invite Code')}</Label>
+      <Input
+        id="invite-code"
+        value={inviteCode}
+        onChange={(e) => setInviteCode(e.target.value)}
+        placeholder={t('Enter invite code')}
+        required
+      />
+      <p className="text-muted-foreground text-sm">
+        {t('You can get an invite code from a relay member.')}
+      </p>
+    </div>
+  )
+
+  return (
+    <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('Request to Join Relay')}</DialogTitle>
+          <DialogDescription>
+            {t('Enter the invite code you received from a relay member.')}
+          </DialogDescription>
+        </DialogHeader>
+        {content}
+        <DialogFooter>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setShowJoinDialog(false)
+              setInviteCode('')
+            }}
+          >
+            {t('Cancel')}
+          </Button>
+          <Button onClick={handleJoinSubmit} disabled={isLoading || !inviteCode.trim()}>
+            {isLoading ? t('Sending...') : t('Send Request')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

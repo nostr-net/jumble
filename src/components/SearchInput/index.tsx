@@ -24,7 +24,7 @@ const SearchInput = forwardRef<HTMLInputElement, ComponentProps<'input'>>(
       <div
         tabIndex={0}
         className={cn(
-          'flex h-9 w-full items-center rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors md:text-sm [&:has(:focus-visible)]:ring-ring [&:has(:focus-visible)]:ring-1 [&:has(:focus-visible)]:outline-none',
+          'border-input hover:border-ring/50 [&:has(:focus-visible)]:ring-ring flex h-9 w-full items-center rounded-xl border bg-transparent px-2.25 py-1 text-base shadow-xs transition-all duration-200 md:text-sm [&:has(:focus-visible)]:ring-2 [&:has(:focus-visible)]:outline-hidden',
           className
         )}
       >
@@ -35,16 +35,16 @@ const SearchInput = forwardRef<HTMLInputElement, ComponentProps<'input'>>(
           ref={setRefs}
           value={value}
           onChange={onChange}
-          className="size-full mx-2 border-none bg-transparent focus:outline-none placeholder:text-muted-foreground"
+          className="placeholder:text-muted-foreground mx-2 size-full border-none bg-transparent focus:outline-hidden"
         />
         {displayClear && (
           <button
             type="button"
-            className="rounded-full bg-foreground/40 hover:bg-foreground transition-opacity size-5 shrink-0 flex flex-col items-center justify-center"
+            className="bg-foreground/40 hover:bg-foreground flex size-5 shrink-0 flex-col items-center justify-center rounded-full transition-opacity"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onChange?.({ target: { value: '' } } as any)}
           >
-            <X className="!size-3 shrink-0 text-background" strokeWidth={4} />
+            <X className="text-background size-3! shrink-0" strokeWidth={4} />
           </button>
         )}
       </div>

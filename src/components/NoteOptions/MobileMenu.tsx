@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
-import { Drawer, DrawerContent, DrawerOverlay } from '@/components/ui/drawer'
+import { Modal, ModalContent } from '@/components/ui/modal'
 import { ArrowLeft } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { MenuAction, SubMenuAction } from './useMenuActions'
 
 interface MobileMenuProps {
@@ -26,13 +27,19 @@ export function MobileMenu({
   closeDrawer,
   goBackToMainMenu
 }: MobileMenuProps) {
+  const { t } = useTranslation()
   return (
     <>
       {trigger}
-      <Drawer open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
-        <DrawerOverlay onClick={closeDrawer} />
-        <DrawerContent hideOverlay className="max-h-[80vh]">
-          <div className="overflow-y-auto overscroll-contain py-2" style={{ touchAction: 'pan-y' }}>
+      <Modal
+        open={isDrawerOpen}
+        // Route close events through closeDrawer so the parent also resets
+        // showSubMenu — otherwise reopening the drawer would land on the
+        // previously-open submenu instead of the root menu.
+        onOpenChange={(open) => (open ? setIsDrawerOpen(true) : closeDrawer())}
+      >
+        <ModalContent title={subMenuTitle || t('Options')} className="max-h-[80dvh]">
+          <div className="overflow-y-auto overscroll-contain py-2">
             {!showSubMenu ? (
               menuActions.map((action, index) => {
                 const Icon = action.icon
@@ -40,7 +47,7 @@ export function MobileMenu({
                   <Button
                     key={index}
                     onClick={action.onClick}
-                    className={`w-full p-6 justify-start text-lg gap-4 [&_svg]:size-5 ${action.className || ''}`}
+                    className={`w-full justify-start gap-4 p-6 text-lg [&_svg]:size-5 ${action.className || ''}`}
                     variant="ghost"
                   >
                     <Icon />
@@ -52,18 +59,18 @@ export function MobileMenu({
               <>
                 <Button
                   onClick={goBackToMainMenu}
-                  className="w-full p-6 justify-start text-lg gap-4 [&_svg]:size-5 mb-2"
+                  className="mb-2 w-full justify-start gap-4 p-6 text-lg [&_svg]:size-5"
                   variant="ghost"
                 >
-                  <ArrowLeft />
+                  <ArrowLeft className="rtl:-scale-x-100" />
                   {subMenuTitle}
                 </Button>
-                <div className="border-t border-border mb-2" />
+                <div className="border-border mb-2 border-t" />
                 {activeSubMenu.map((subAction, index) => (
                   <Button
                     key={index}
                     onClick={subAction.onClick}
-                    className={`w-full p-6 justify-start text-lg gap-4 ${subAction.className || ''}`}
+                    className={`w-full justify-start gap-4 p-6 text-lg ${subAction.className || ''}`}
                     variant="ghost"
                   >
                     {subAction.label}
@@ -72,8 +79,8 @@ export function MobileMenu({
               </>
             )}
           </div>
-        </DrawerContent>
-      </Drawer>
+        </ModalContent>
+      </Modal>
     </>
   )
 }

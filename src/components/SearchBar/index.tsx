@@ -1,6 +1,7 @@
 import SearchInput from '@/components/SearchInput'
 import { useSearchProfiles } from '@/hooks'
-import { toNote } from '@/lib/link'
+import { toExternalContent, toNote } from '@/lib/link'
+import { formatFeedRequest, parseNakReqCommand } from '@/lib/nak-parser'
 import { randomString } from '@/lib/random'
 import { normalizeUrl } from '@/lib/url'
 import { cn } from '@/lib/utils'
@@ -8,7 +9,7 @@ import { useSecondaryPage } from '@/PageManager'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import modalManager from '@/services/modal-manager.service'
 import { TSearchParams } from '@/types'
-import { Hash, Notebook, Search, Server } from 'lucide-react'
+import { Hash, MessageSquare, Notebook, Search, Server, Terminal } from 'lucide-react'
 import { nip19 } from 'nostr-tools'
 import {
   forwardRef,
@@ -29,13 +30,24 @@ const SearchBar = forwardRef<
     input: string
     setInput: (input: string) => void
     onSearch: (params: TSearchParams | null) => void
+    onSaveHistory: (text: string) => void
   }
->(({ input, setInput, onSearch }, ref) => {
+>(({ input, setInput, onSearch, onSaveHistory }, ref) => {
   const { t } = useTranslation()
   const { push } = useSecondaryPage()
   const { isSmallScreen } = useScreenSize()
   const [debouncedInput, setDebouncedInput] = useState(input)
-  const { profiles, isFetching: isFetchingProfiles } = useSearchProfiles(debouncedInput, 5)
+  const isIdSearch = useMemo(() => {
+    const search = debouncedInput.trim()
+    if (!search) return false
+    if (/^[0-9a-f]{64}$/.test(search)) return true
+    const id = search.startsWith('nostr:') ? search.slice(6) : search
+    return /^(npub1|nprofile1|note1|nevent1|naddr1)/.test(id)
+  }, [debouncedInput])
+  const { profiles, isFetching: isFetchingProfiles } = useSearchProfiles(
+    isIdSearch ? '' : debouncedInput,
+    5
+  )
   const [searching, setSearching] = useState(false)
   const [displayList, setDisplayList] = useState(false)
   const [selectableOptions, setSelectableOptions] = useState<TSearchParams[]>([])
@@ -43,6 +55,9 @@ const SearchBar = forwardRef<
   const searchInputRef = useRef<HTMLInputElement>(null)
   const normalizedUrl = useMemo(() => {
     if (['w', 'ws', 'ws:', 'ws:/', 'wss', 'wss:', 'wss:/'].includes(input)) {
+      return undefined
+    }
+    if (!input.includes('.')) {
       return undefined
     }
     try {
@@ -84,11 +99,18 @@ const SearchBar = forwardRef<
     searchInputRef.current?.blur()
   }
 
+  const saveHistory = useCallback(() => {
+    onSaveHistory(input)
+  }, [input, onSaveHistory])
+
   const updateSearch = (params: TSearchParams) => {
+    saveHistory()
     blur()
 
     if (params.type === 'note') {
       push(toNote(params.search))
+    } else if (params.type === 'externalContent') {
+      push(toExternalContent(params.search))
     } else {
       onSearch(params)
     }
@@ -97,6 +119,20 @@ const SearchBar = forwardRef<
   useEffect(() => {
     const search = input.trim()
     if (!search) return
+
+    // Check if input is a nak req command
+    const request = parseNakReqCommand(search)
+    if (request) {
+      setSelectableOptions([
+        {
+          type: 'nak',
+          search: formatFeedRequest(request),
+          request,
+          input: search
+        }
+      ])
+      return
+    }
 
     if (/^[0-9a-f]{64}$/.test(search)) {
       setSelectableOptions([
@@ -128,8 +164,9 @@ const SearchBar = forwardRef<
 
     setSelectableOptions([
       { type: 'notes', search },
-      { type: 'hashtag', search: hashtag, input: `#${hashtag}` },
       ...(normalizedUrl ? [{ type: 'relay', search: normalizedUrl, input: normalizedUrl }] : []),
+      { type: 'externalContent', search, input },
+      { type: 'hashtag', search: hashtag, input: `#${hashtag}` },
       ...profiles.map((profile) => ({
         type: 'profile',
         search: profile.npub,
@@ -197,6 +234,26 @@ const SearchBar = forwardRef<
               />
             )
           }
+          if (option.type === 'externalContent') {
+            return (
+              <ExternalContentItem
+                key={index}
+                selected={selectedIndex === index}
+                search={option.search}
+                onClick={() => updateSearch(option)}
+              />
+            )
+          }
+          if (option.type === 'nak') {
+            return (
+              <NakItem
+                key={index}
+                selected={selectedIndex === index}
+                description={option.search}
+                onClick={() => updateSearch(option)}
+              />
+            )
+          }
           if (option.type === 'profiles') {
             return (
               <Item
@@ -240,6 +297,7 @@ const SearchBar = forwardRef<
         if (selectableOptions.length <= 0) {
           return
         }
+        saveHistory()
         onSearch(selectableOptions[selectedIndex >= 0 ? selectedIndex : 0])
         blur()
         return
@@ -268,31 +326,31 @@ const SearchBar = forwardRef<
         return
       }
     },
-    [input, onSearch, selectableOptions, selectedIndex]
+    [input, onSearch, saveHistory, selectableOptions, selectedIndex]
   )
 
   return (
-    <div className="relative flex gap-1 items-center h-full w-full">
+    <div className="relative flex h-full w-full items-center gap-1">
       {displayList && list && (
         <>
           <div
             className={cn(
-              'bg-surface-background rounded-b-lg shadow-lg z-50',
+              'z-50 rounded-b-lg bg-surface-background shadow-lg',
               isSmallScreen
-                ? 'fixed top-12 inset-x-0'
-                : 'absolute top-full -translate-y-1 inset-x-0 pt-1 '
+                ? 'safe-area-x fixed inset-x-0 top-12'
+                : 'absolute inset-x-0 top-full -translate-y-2 border px-1 pb-1 pt-3.5'
             )}
             onMouseDown={(e) => e.preventDefault()}
           >
             <div className="h-fit">{list}</div>
           </div>
-          <div className="fixed inset-0 w-full h-full" onClick={() => blur()} />
+          <div className="fixed inset-0 h-full w-full" onClick={() => blur()} />
         </>
       )}
       <SearchInput
         ref={searchInputRef}
         className={cn(
-          'bg-surface-background shadow-inner h-full border-none',
+          'h-full border-transparent bg-surface-background shadow-inner',
           searching ? 'z-50' : ''
         )}
         placeholder={t('People, keywords, or relays')}
@@ -322,10 +380,16 @@ function NormalItem({
   onClick?: () => void
   selected?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <Item onClick={onClick} selected={selected}>
-      <Search className="text-muted-foreground" />
-      <div className="font-semibold truncate">{search}</div>
+      <div className="flex size-10 items-center justify-center">
+        <Search className="shrink-0 text-muted-foreground" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="truncate font-semibold">{search}</div>
+        <div className="text-sm text-muted-foreground">{t('Search for notes')}</div>
+      </div>
     </Item>
   )
 }
@@ -339,10 +403,16 @@ function HashtagItem({
   onClick?: () => void
   selected?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <Item onClick={onClick} selected={selected}>
-      <Hash className="text-muted-foreground" />
-      <div className="font-semibold truncate">{hashtag}</div>
+      <div className="flex size-10 items-center justify-center">
+        <Hash className="shrink-0 text-muted-foreground" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="truncate font-semibold">#{hashtag}</div>
+        <div className="text-sm text-muted-foreground">{t('Search for hashtag')}</div>
+      </div>
     </Item>
   )
 }
@@ -356,10 +426,16 @@ function NoteItem({
   onClick?: () => void
   selected?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <Item onClick={onClick} selected={selected}>
-      <Notebook className="text-muted-foreground" />
-      <div className="font-semibold truncate">{id}</div>
+      <div className="flex size-10 items-center justify-center">
+        <Notebook className="shrink-0 text-muted-foreground" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="truncate font-mono text-sm font-semibold">{id}</div>
+        <div className="text-sm text-muted-foreground">{t('Go to note')}</div>
+      </div>
     </Item>
   )
 }
@@ -375,7 +451,7 @@ function ProfileItem({
 }) {
   return (
     <div
-      className={cn('px-2 hover:bg-accent rounded-md cursor-pointer', selected && 'bg-accent')}
+      className={cn('cursor-pointer rounded-md px-2 hover:bg-accent', selected && 'bg-accent')}
       onClick={onClick}
     >
       <UserItem
@@ -397,10 +473,61 @@ function RelayItem({
   onClick?: () => void
   selected?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <Item onClick={onClick} selected={selected}>
-      <Server className="text-muted-foreground" />
-      <div className="font-semibold truncate">{url}</div>
+      <div className="flex size-10 items-center justify-center">
+        <Server className="shrink-0 text-muted-foreground" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="truncate font-semibold">{url}</div>
+        <div className="text-sm text-muted-foreground">{t('Go to relay')}</div>
+      </div>
+    </Item>
+  )
+}
+
+function ExternalContentItem({
+  search,
+  onClick,
+  selected
+}: {
+  search: string
+  onClick?: () => void
+  selected?: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <Item onClick={onClick} selected={selected}>
+      <div className="flex size-10 items-center justify-center">
+        <MessageSquare className="shrink-0 text-muted-foreground" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="truncate font-semibold">{search}</div>
+        <div className="text-sm text-muted-foreground">{t('View discussions about this')}</div>
+      </div>
+    </Item>
+  )
+}
+
+function NakItem({
+  description,
+  onClick,
+  selected
+}: {
+  description: string
+  onClick?: () => void
+  selected?: boolean
+}) {
+  return (
+    <Item onClick={onClick} selected={selected}>
+      <div className="flex size-10 items-center justify-center">
+        <Terminal className="shrink-0 text-muted-foreground" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="truncate font-semibold">REQ</div>
+        <div className="truncate text-sm text-muted-foreground">{description}</div>
+      </div>
     </Item>
   )
 }
@@ -414,7 +541,7 @@ function Item({
   return (
     <div
       className={cn(
-        'flex gap-2 items-center px-2 py-3 hover:bg-accent rounded-md cursor-pointer',
+        'flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent',
         selected ? 'bg-accent' : '',
         className
       )}

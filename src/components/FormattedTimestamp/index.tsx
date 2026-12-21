@@ -1,4 +1,6 @@
+import { canHover } from '@/lib/device'
 import dayjs from 'dayjs'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export function FormattedTimestamp({
@@ -10,8 +12,10 @@ export function FormattedTimestamp({
   short?: boolean
   className?: string
 }) {
+  const supportsHover = useMemo(() => canHover(), [])
+  const title = supportsHover ? new Date(timestamp * 1000).toLocaleString() : undefined
   return (
-    <span className={className}>
+    <span className={className} title={title}>
       <FormattedTimestampContent timestamp={timestamp} short={short} />
     </span>
   )
@@ -35,17 +39,17 @@ function FormattedTimestampContent({
 
   const diffDay = now.diff(time, 'day')
   if (diffDay >= 1) {
-    return short ? t('n d', { n: diffDay }) : t('n days ago', { n: diffDay })
+    return short ? t('n d', { n: diffDay }) : t('day ago', { count: diffDay })
   }
 
   const diffHour = now.diff(time, 'hour')
   if (diffHour >= 1) {
-    return short ? t('n h', { n: diffHour }) : t('n hours ago', { n: diffHour })
+    return short ? t('n h', { n: diffHour }) : t('hour ago', { count: diffHour })
   }
 
   const diffMinute = now.diff(time, 'minute')
   if (diffMinute >= 1) {
-    return short ? t('n m', { n: diffMinute }) : t('n minutes ago', { n: diffMinute })
+    return short ? t('n m', { n: diffMinute }) : t('minute ago', { count: diffMinute })
   }
 
   return t('just now')

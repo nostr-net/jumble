@@ -1,4 +1,4 @@
-import { useSecondaryPage } from '@/PageManager'
+import NavigableCard from '@/components/NavigableCard'
 import { getStarsFromRelayReviewEvent } from '@/lib/event-metadata'
 import { toNote } from '@/lib/link'
 import { cn } from '@/lib/utils'
@@ -20,22 +20,21 @@ export default function RelayReviewCard({
   event: NostrEvent
   className?: string
 }) {
-  const { push } = useSecondaryPage()
   const stars = useMemo(() => getStarsFromRelayReviewEvent(event), [event])
 
   return (
-    <div
-      className={cn('clickable border rounded-lg bg-muted/20 p-3 h-full', className)}
-      onClick={() => push(toNote(event))}
+    <NavigableCard
+      className={cn('clickable h-full rounded-lg border bg-muted/20 p-3', className)}
+      to={toNote(event)}
     >
-      <div className="flex justify-between items-start gap-2">
-        <div className="flex items-center space-x-2 flex-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-1 items-center gap-2">
           <SimpleUserAvatar userId={event.pubkey} size="medium" />
-          <div className="flex-1 w-0">
-            <div className="flex gap-2 items-center">
+          <div className="w-0 flex-1">
+            <div className="flex items-center gap-2">
               <SimpleUsername
                 userId={event.pubkey}
-                className="font-semibold flex truncate text-sm"
+                className="flex truncate text-sm font-semibold"
                 skeletonClassName="h-3"
               />
               <ClientTag event={event} />
@@ -47,11 +46,11 @@ export default function RelayReviewCard({
           </div>
         </div>
         <div className="flex items-center">
-          <TranslateButton event={event} className="pr-0" />
+          <TranslateButton event={event} className="pe-0" />
         </div>
       </div>
       <Stars stars={stars} className="mt-2 gap-0.5 [&_svg]:size-3" />
       <ContentPreview className="mt-2 line-clamp-4" event={event} />
-    </div>
+    </NavigableCard>
   )
 }

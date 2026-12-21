@@ -1,39 +1,12 @@
 import react from '@vitejs/plugin-react'
-import { execSync } from 'child_process'
-import path from 'path'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import packageJson from './package.json'
-
-const getGitHash = () => {
-  try {
-    return JSON.stringify(execSync('git rev-parse --short HEAD').toString().trim())
-  } catch (error) {
-    console.warn('Failed to retrieve commit hash:', error)
-    return '"unknown"'
-  }
-}
-
-const getAppVersion = () => {
-  try {
-    return JSON.stringify(packageJson.version)
-  } catch (error) {
-    console.warn('Failed to retrieve app version:', error)
-    return '"unknown"'
-  }
-}
+import packageJson from './package.json' with { type: 'json' }
+import { createSharedConfig } from './vite.shared.ts'
 
 // https://vite.dev/config/
-export default defineConfig({
-  define: {
-    'import.meta.env.GIT_COMMIT': getGitHash(),
-    'import.meta.env.APP_VERSION': getAppVersion()
-  },
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src')
-    }
-  },
+export default defineConfig(({ mode }) => ({
+  ...createSharedConfig(mode, '/'),
   plugins: [
     react(),
     VitePWA({
@@ -42,7 +15,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,jpg,svg}'],
         globDirectory: 'dist/',
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        cleanupOutdatedCaches: true
+        cleanupOutdatedCaches: true,
+        importScripts: ['/notification-sw.js']
       },
       devOptions: {
         enabled: true
@@ -85,9 +59,9 @@ export default defineConfig({
         start_url: '/',
         display: 'standalone',
         background_color: '#FFFFFF',
-        theme_color: '#FFFFFF',
+        theme_color: '#171717',
         description: packageJson.description
       }
     })
   ]
-})
+}))

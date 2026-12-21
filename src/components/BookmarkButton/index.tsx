@@ -1,3 +1,4 @@
+import { useStuff } from '@/hooks/useStuff'
 import { getReplaceableCoordinateFromEvent, isReplaceableEvent } from '@/lib/event'
 import { useBookmarks } from '@/providers/BookmarksProvider'
 import { useNostr } from '@/providers/NostrProvider'
@@ -5,14 +6,16 @@ import { BookmarkIcon, Loader } from 'lucide-react'
 import { Event } from 'nostr-tools'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
-export default function BookmarkButton({ event }: { event: Event }) {
+export default function BookmarkButton({ stuff }: { stuff: Event | string }) {
   const { t } = useTranslation()
   const { pubkey: accountPubkey, bookmarkListEvent, checkLogin } = useNostr()
   const { addBookmark, removeBookmark } = useBookmarks()
   const [updating, setUpdating] = useState(false)
+  const { event } = useStuff(stuff)
   const isBookmarked = useMemo(() => {
+    if (!event) return false
+
     const isReplaceable = isReplaceableEvent(event.kind)
     const eventKey = isReplaceable ? getReplaceableCoordinateFromEvent(event) : event.id
 
@@ -26,48 +29,38 @@ export default function BookmarkButton({ event }: { event: Event }) {
   const handleBookmark = async (e: React.MouseEvent) => {
     e.stopPropagation()
     checkLogin(async () => {
-      if (isBookmarked) return
+      if (isBookmarked || !event) return
 
       setUpdating(true)
-      try {
-        await addBookmark(event)
-      } catch (error) {
-        toast.error(t('Bookmark failed') + ': ' + (error as Error).message)
-      } finally {
-        setUpdating(false)
-      }
+      await addBookmark(event)
+      setUpdating(false)
     })
   }
 
   const handleRemoveBookmark = async (e: React.MouseEvent) => {
     e.stopPropagation()
     checkLogin(async () => {
-      if (!isBookmarked) return
+      if (!isBookmarked || !event) return
 
       setUpdating(true)
-      try {
-        await removeBookmark(event)
-      } catch (error) {
-        toast.error(t('Remove bookmark failed') + ': ' + (error as Error).message)
-      } finally {
-        setUpdating(false)
-      }
+      await removeBookmark(event)
+      setUpdating(false)
     })
   }
 
   return (
     <button
-      className={`flex items-center gap-1 ${
-        isBookmarked ? 'text-rose-400' : 'text-muted-foreground'
-      } enabled:hover:text-rose-400 px-3 h-full`}
+      className={`flex cursor-pointer items-center gap-1 ${
+        isBookmarked ? 'text-orange-400' : 'text-muted-foreground'
+      } disabled:text-muted-foreground/40 h-full px-3 enabled:hover:text-orange-400 disabled:cursor-default`}
       onClick={isBookmarked ? handleRemoveBookmark : handleBookmark}
-      disabled={updating}
+      disabled={!event || updating}
       title={isBookmarked ? t('Remove bookmark') : t('Bookmark')}
     >
       {updating ? (
         <Loader className="animate-spin" />
       ) : (
-        <BookmarkIcon className={isBookmarked ? 'fill-rose-400' : ''} />
+        <BookmarkIcon className={isBookmarked ? 'fill-orange-400' : ''} />
       )}
     </button>
   )

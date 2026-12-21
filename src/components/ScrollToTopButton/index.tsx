@@ -2,7 +2,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useDeepBrowsing } from '@/providers/DeepBrowsingProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
-import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import { hasBackgroundAudioAtom } from '@/services/media-manager.service'
 import { useAtomValue } from 'jotai'
 import { ChevronUp } from 'lucide-react'
@@ -12,10 +11,9 @@ export default function ScrollToTopButton({
   scrollAreaRef,
   className
 }: {
-  scrollAreaRef?: React.RefObject<HTMLDivElement>
+  scrollAreaRef?: React.RefObject<HTMLDivElement | null>
   className?: string
 }) {
-  const { enableSingleColumnLayout } = useUserPreferences()
   const { deepBrowsing, lastScrollTop } = useDeepBrowsing()
   const { isSmallScreen } = useScreenSize()
   const hasBackgroundAudio = useAtomValue(hasBackgroundAudioAtom)
@@ -54,9 +52,8 @@ export default function ScrollToTopButton({
   return (
     <div
       className={cn(
-        'z-30 flex justify-end w-full pr-3 pointer-events-none transition-opacity duration-700',
-        enableSingleColumnLayout ? 'sticky' : 'fixed',
-        visible ? '' : 'opacity-0',
+        'pointer-events-none sticky z-30 flex w-full justify-end pe-3 transition-all duration-700',
+        visible ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0',
         className
       )}
       style={{
@@ -67,7 +64,7 @@ export default function ScrollToTopButton({
     >
       <Button
         variant="secondary-2"
-        className="rounded-full w-12 h-12 p-0 hover:text-background pointer-events-auto disabled:pointer-events-none"
+        className="hover:text-background pointer-events-auto size-12 rounded-full p-0 transition-all duration-200 disabled:pointer-events-none"
         onClick={handleScrollToTop}
         disabled={!visible}
       >

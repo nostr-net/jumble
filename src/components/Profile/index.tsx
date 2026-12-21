@@ -1,53 +1,54 @@
+import { copyText } from '@/lib/native-system'
 import Collapsible from '@/components/Collapsible'
 import FollowButton from '@/components/FollowButton'
 import Nip05 from '@/components/Nip05'
 import NpubQrCode from '@/components/NpubQrCode'
 import ProfileAbout from '@/components/ProfileAbout'
-import ProfileBanner from '@/components/ProfileBanner'
-import ProfileOptions from '@/components/ProfileOptions'
 import ProfileZapButton from '@/components/ProfileZapButton'
 import PubkeyCopy from '@/components/PubkeyCopy'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useFetchFollowings, useFetchProfile } from '@/hooks'
-import { toMuteList, toProfileEditor } from '@/lib/link'
+import { useDmSupport, useFetchFollowings, useFetchProfile } from '@/hooks'
+import { toDmConversation, toMuteList, toProfileEditor } from '@/lib/link'
 import { SecondaryPageLink, useSecondaryPage } from '@/PageManager'
 import { useMuteList } from '@/providers/MuteListProvider'
 import { useNostr } from '@/providers/NostrProvider'
+import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import client from '@/services/client.service'
-import { Link, Zap } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Bitcoin, Check, Copy, Link, MessageSquare, Zap } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import NotFound from '../NotFound'
 import SearchInput from '../SearchInput'
-import { SimpleUserAvatar } from '../UserAvatar'
+import SpQrCode from '../SpQrCode'
+import TextWithEmojis from '../TextWithEmojis'
+import TrustScoreBadge from '../TrustScoreBadge'
+import AvatarWithLightbox from './AvatarWithLightbox'
+import BannerWithLightbox from './BannerWithLightbox'
 import FollowedBy from './FollowedBy'
 import Followings from './Followings'
 import ProfileFeed from './ProfileFeed'
 import Relays from './Relays'
+import SlashCommands from './SlashCommands'
+import SpecialFollowButton from './SpecialFollowButton'
 
 export default function Profile({ id }: { id?: string }) {
   const { t } = useTranslation()
   const { push } = useSecondaryPage()
   const { profile, isFetching } = useFetchProfile(id)
   const { pubkey: accountPubkey } = useNostr()
+  const { enableDm } = useUserPreferences()
   const { mutePubkeySet } = useMuteList()
   const [searchInput, setSearchInput] = useState('')
   const [debouncedInput, setDebouncedInput] = useState(searchInput)
   const { followings } = useFetchFollowings(profile?.pubkey)
+  const { canStartDm, isLoading: isDmSupportLoading } = useDmSupport(profile?.pubkey)
   const isFollowingYou = useMemo(() => {
     return (
       !!accountPubkey && accountPubkey !== profile?.pubkey && followings.includes(accountPubkey)
     )
   }, [followings, profile, accountPubkey])
-  const [topContainerHeight, setTopContainerHeight] = useState(0)
   const isSelf = accountPubkey === profile?.pubkey
-  const [topContainer, setTopContainer] = useState<HTMLDivElement | null>(null)
-  const topContainerRef = useCallback((node: HTMLDivElement | null) => {
-    if (node) {
-      setTopContainer(node)
-    }
-  }, [])
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -71,58 +72,34 @@ export default function Profile({ id }: { id?: string }) {
     forceUpdateCache()
   }, [profile?.pubkey])
 
-  useEffect(() => {
-    if (!topContainer) return
-
-    const checkHeight = () => {
-      setTopContainerHeight(topContainer.scrollHeight)
-    }
-
-    checkHeight()
-
-    const observer = new ResizeObserver(() => {
-      checkHeight()
-    })
-
-    observer.observe(topContainer)
-
-    return () => {
-      observer.disconnect()
-    }
-  }, [topContainer])
-
   if (!profile && isFetching) {
     return (
       <>
         <div>
-          <div className="relative bg-cover bg-center mb-2">
-            <Skeleton className="w-full aspect-[3/1] rounded-none" />
-            <Skeleton className="w-24 h-24 absolute bottom-0 left-3 translate-y-1/2 border-4 border-background rounded-full" />
+          <div className="relative mb-2 bg-cover bg-center">
+            <Skeleton className="aspect-3/1 w-full rounded-none" />
+            <Skeleton className="border-background absolute start-3 bottom-0 h-24 w-24 translate-y-1/2 rounded-full border-4" />
           </div>
         </div>
         <div className="px-4">
-          <Skeleton className="h-5 w-28 mt-14 mb-1" />
-          <Skeleton className="h-5 w-56 mt-2 my-1 rounded-full" />
+          <Skeleton className="mt-14 mb-1 h-5 w-28" />
+          <Skeleton className="my-1 mt-2 h-5 w-56 rounded-full" />
         </div>
       </>
     )
   }
   if (!profile) return <NotFound />
 
-  const { banner, username, about, pubkey, website, lightningAddress } = profile
+  const { banner, username, about, pubkey, website, lightningAddress, sp, emojis } = profile
   return (
     <>
-      <div ref={topContainerRef}>
-        <div className="relative bg-cover bg-center mb-2">
-          <ProfileBanner banner={banner} pubkey={pubkey} className="w-full aspect-[3/1]" />
-          <SimpleUserAvatar
-            userId={pubkey}
-            className="w-24 h-24 absolute left-3 bottom-0 translate-y-1/2 border-4 border-background rounded-full"
-          />
+      <div>
+        <div className="relative mb-2 bg-cover bg-center">
+          <BannerWithLightbox banner={banner} pubkey={pubkey} />
+          <AvatarWithLightbox userId={pubkey} />
         </div>
         <div className="px-4">
-          <div className="flex justify-end h-8 gap-2 items-center">
-            <ProfileOptions pubkey={pubkey} />
+          <div className="ms-24 flex min-h-10 flex-wrap items-center justify-end gap-2">
             {isSelf ? (
               <Button
                 className="w-20 min-w-20 rounded-full"
@@ -134,54 +111,92 @@ export default function Profile({ id }: { id?: string }) {
             ) : (
               <>
                 {!!lightningAddress && <ProfileZapButton pubkey={pubkey} />}
+                {enableDm && (
+                  <span
+                    title={
+                      !isDmSupportLoading && !canStartDm
+                        ? t('This user has not set up NIP-4e DMs')
+                        : undefined
+                    }
+                    className={
+                      !isDmSupportLoading && !canStartDm ? 'cursor-not-allowed' : undefined
+                    }
+                  >
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="rounded-full"
+                      disabled={isDmSupportLoading || !canStartDm}
+                      onClick={() => push(toDmConversation(pubkey))}
+                      title={canStartDm ? t('Message') : undefined}
+                    >
+                      <MessageSquare className="h-4 w-4" />
+                    </Button>
+                  </span>
+                )}
+                <SpecialFollowButton pubkey={pubkey} />
                 <FollowButton pubkey={pubkey} />
               </>
             )}
           </div>
           <div className="pt-2">
-            <div className="flex gap-2 items-center">
-              <div className="text-xl font-semibold truncate select-text">{username}</div>
+            <div className="flex items-center gap-2">
+              <TextWithEmojis
+                text={username}
+                emojis={emojis}
+                className="truncate text-xl font-semibold select-text"
+              />
+              <TrustScoreBadge pubkey={pubkey} />
               {isFollowingYou && (
-                <div className="text-muted-foreground rounded-full bg-muted text-xs h-fit px-2 shrink-0">
+                <div className="bg-muted text-muted-foreground h-fit shrink-0 rounded-full px-2 text-xs">
                   {t('Follows you')}
                 </div>
               )}
             </div>
             <Nip05 pubkey={pubkey} />
             {lightningAddress && (
-              <div className="text-sm text-yellow-400 flex gap-1 items-center select-text">
+              <div className="flex items-center gap-1 text-sm text-yellow-400 select-text">
                 <Zap className="size-4 shrink-0" />
-                <div className="flex-1 max-w-fit w-0 truncate">{lightningAddress}</div>
+                <LightningAddressCopy lightningAddress={lightningAddress} />
               </div>
             )}
-            <div className="flex gap-1 mt-1">
+            {sp && (
+              <div className="flex items-center gap-1 text-sm text-orange-500 select-text">
+                <Bitcoin className="size-4 shrink-0" />
+                <SpCopy sp={sp} />
+                <SpQrCode sp={sp} />
+              </div>
+            )}
+            <div className="mt-1 flex gap-1">
               <PubkeyCopy pubkey={pubkey} />
               <NpubQrCode pubkey={pubkey} />
             </div>
-            <Collapsible>
+            <Collapsible threshold={400} collapsedHeight={240} showLessButton>
               <ProfileAbout
                 about={about}
-                className="text-wrap break-words whitespace-pre-wrap mt-2 select-text"
+                emojis={emojis}
+                className="mt-2 text-wrap wrap-break-word whitespace-pre-wrap select-text"
               />
             </Collapsible>
             {website && (
-              <div className="flex gap-1 items-center text-primary mt-2 truncate select-text">
+              <div className="text-primary mt-2 flex items-center gap-1 truncate select-text">
                 <Link size={14} className="shrink-0" />
                 <a
                   href={website}
                   target="_blank"
-                  className="hover:underline truncate flex-1 max-w-fit w-0"
+                  className="w-0 max-w-fit flex-1 truncate hover:underline"
                 >
                   {website}
                 </a>
               </div>
             )}
-            <div className="flex justify-between items-center mt-2 text-sm">
-              <div className="flex gap-4 items-center">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm">
+              <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2">
                 <Followings pubkey={pubkey} />
                 <Relays pubkey={pubkey} />
+                <SlashCommands pubkey={pubkey} />
                 {isSelf && (
-                  <SecondaryPageLink to={toMuteList()} className="flex gap-1 hover:underline w-fit">
+                  <SecondaryPageLink to={toMuteList()} className="flex w-fit gap-1 hover:underline">
                     {mutePubkeySet.size}
                     <div className="text-muted-foreground">{t('Muted')}</div>
                   </SecondaryPageLink>
@@ -191,7 +206,7 @@ export default function Profile({ id }: { id?: string }) {
             </div>
           </div>
         </div>
-        <div className="px-4 pt-2 pb-0.5">
+        <div className="px-4 pt-3.5 pb-0.5">
           <SearchInput
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
@@ -199,7 +214,42 @@ export default function Profile({ id }: { id?: string }) {
           />
         </div>
       </div>
-      <ProfileFeed pubkey={pubkey} topSpace={topContainerHeight + 100} search={debouncedInput} />
+      <ProfileFeed pubkey={pubkey} search={debouncedInput} />
     </>
+  )
+}
+
+function LightningAddressCopy({ lightningAddress }: { lightningAddress: string }) {
+  const [copied, setCopied] = useState(false)
+
+  const copy = () => {
+    copyText(lightningAddress)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <div className="flex flex-1 cursor-pointer items-center gap-1" onClick={copy}>
+      <div className="w-0 max-w-fit flex-1 truncate">{lightningAddress}</div>
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+    </div>
+  )
+}
+
+function SpCopy({ sp }: { sp: string }) {
+  const [copied, setCopied] = useState(false)
+  const truncated = sp.length > 24 ? sp.slice(0, 12) + '...' + sp.slice(-6) : sp
+
+  const copy = () => {
+    copyText(sp)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <div className="flex w-fit cursor-pointer items-center gap-1" onClick={copy}>
+      <div>{truncated}</div>
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+    </div>
   )
 }

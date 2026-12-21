@@ -1,51 +1,64 @@
+import { bootstrapAccount } from './bootstrap'
+import { useAccountRelayList } from './useAccountRelayList'
+import dialogService from '@/services/dialog.service'
 import LoginDialog from '@/components/LoginDialog'
-import { ApplicationDataKey, BIG_RELAY_URLS, ExtendedKind } from '@/constants'
+import PasswordInputDialog from '@/components/PasswordInputDialog'
+import { ExtendedKind } from '@/constants'
 import {
   createDeletionRequestDraftEvent,
-  createFollowListDraftEvent,
-  createMuteListDraftEvent,
-  createRelayListDraftEvent,
   createSeenNotificationsAtDraftEvent
 } from '@/lib/draft-event'
-import {
-  getLatestEvent,
-  getReplaceableEventIdentifier,
-  isProtectedEvent,
-  minePow
-} from '@/lib/event'
-import { getProfileFromEvent, getRelayListFromEvent } from '@/lib/event-metadata'
+import { compareEvents, isProtectedEvent, minePow } from '@/lib/event'
+import { getProfileFromEvent } from '@/lib/event-metadata'
 import { formatPubkey, pubkeyToNpub } from '@/lib/pubkey'
+import type { PublishAttempt } from '@/lib/publish-attempt'
+import { isSameAccount } from '@/lib/account'
+import { isAndroid } from '@/lib/platform'
 import client from '@/services/client.service'
 import customEmojiService from '@/services/custom-emoji.service'
+import dmService from '@/services/dm.service'
+import encryptionKeyService from '@/services/encryption-key.service'
 import indexedDb from '@/services/indexed-db.service'
 import storage from '@/services/local-storage.service'
-import noteStatsService from '@/services/note-stats.service'
+import { setupNewAccount } from '@/services/new-account-setup'
 import {
   ISigner,
   TAccount,
   TAccountPointer,
   TDraftEvent,
+  TEncryptionKeypair,
   TProfile,
   TPublishOptions,
   TRelayList
 } from '@/types'
-import { hexToBytes } from '@noble/hashes/utils'
+import { hexToBytes } from '@noble/hashes/utils.js'
 import dayjs from 'dayjs'
 import { Event, kinds, VerifiedEvent } from 'nostr-tools'
 import * as nip19 from 'nostr-tools/nip19'
 import * as nip49 from 'nostr-tools/nip49'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useDeletedEvent } from '../DeletedEventProvider'
+import { useUserPreferences } from '../UserPreferencesProvider'
 import { BunkerSigner } from './bunker.signer'
 import { Nip07Signer } from './nip-07.signer'
+import { Nip55Signer } from './nip-55.signer'
 import { NostrConnectionSigner } from './nostrConnection.signer'
 import { NpubSigner } from './npub.signer'
 import { NsecSigner } from './nsec.signer'
 
+type TEventPublishOptions = TPublishOptions & {
+  attempt?: PublishAttempt
+  beforeBroadcast?: (event: Event) => Promise<void>
+}
+
 type TNostrContext = {
   isInitialized: boolean
+  isRelayListReady: boolean
+  isAccountDataReady: boolean
+  isAccountDataComplete: boolean
+  retryAccountRead?: () => void
   pubkey: string | null
   profile: TProfile | null
   profileEvent: Event | null
@@ -53,31 +66,52 @@ type TNostrContext = {
   followListEvent: Event | null
   muteListEvent: Event | null
   bookmarkListEvent: Event | null
+  installedCommandsEvent: Event | null
   favoriteRelaysEvent: Event | null
   userEmojiListEvent: Event | null
   pinListEvent: Event | null
+  pinnedUsersEvent: Event | null
   notificationsSeenAt: number
   account: TAccountPointer | null
   accounts: TAccountPointer[]
   nsec: string | null
   ncryptsec: string | null
   switchAccount: (account: TAccountPointer | null) => Promise<void>
+  /**
+   * Build a signer for the given account WITHOUT changing the active account.
+   * Used to publish "as" another account temporarily. Returns null if the
+   * account can't sign (e.g. npub read-only) or its identity can't be verified.
+   */
+  getSignerForAccount: (account: TAccount) => Promise<ISigner | null>
+  /**
+   * The active account's private key when it signs locally (nsec/ncryptsec),
+   * already decrypted in memory; null for remote/read-only signers. Used by the
+   * "Bind Google account" flow to register the existing key's shards.
+   */
+  getActivePrivkey: () => Uint8Array | null
   nsecLogin: (nsec: string, password?: string, needSetup?: boolean) => Promise<string>
   ncryptsecLogin: (ncryptsec: string) => Promise<string>
   nip07Login: () => Promise<string>
-  bunkerLogin: (bunker: string) => Promise<string>
+  nip55Login: () => Promise<string>
+  bunkerLogin: (bunker: string, pomegranateCentral?: string, needSetup?: boolean) => Promise<string>
   nostrConnectionLogin: (clientSecretKey: Uint8Array, connectionString: string) => Promise<string>
   npubLogin(npub: string): Promise<string>
   removeAccount: (account: TAccountPointer) => void
   /**
    * Default publish the event to current relays, user's write relays and additional relays
    */
-  publish: (draftEvent: TDraftEvent, options?: TPublishOptions) => Promise<Event>
+  publish: (draftEvent: TDraftEvent, options?: TEventPublishOptions) => Promise<Event>
   attemptDelete: (targetEvent: Event) => Promise<void>
   signHttpAuth: (url: string, method: string) => Promise<string>
   signEvent: (draftEvent: TDraftEvent) => Promise<VerifiedEvent>
   nip04Encrypt: (pubkey: string, plainText: string) => Promise<string>
   nip04Decrypt: (pubkey: string, cipherText: string) => Promise<string>
+  nip44Encrypt: (pubkey: string, plainText: string) => Promise<string>
+  nip44Decrypt: (pubkey: string, cipherText: string) => Promise<string>
+  signer: ISigner | null
+  hasEncryptionKey: () => boolean
+  getEncryptionKeypair: () => TEncryptionKeypair | null
+  ensureEncryptionKey: () => Promise<TEncryptionKeypair>
   startLogin: () => void
   checkLogin: <T>(cb?: () => T) => Promise<T | void>
   updateRelayListEvent: (relayListEvent: Event) => Promise<void>
@@ -85,8 +119,11 @@ type TNostrContext = {
   updateFollowListEvent: (followListEvent: Event) => Promise<void>
   updateMuteListEvent: (muteListEvent: Event, privateTags: string[][]) => Promise<void>
   updateBookmarkListEvent: (bookmarkListEvent: Event) => Promise<void>
+  updateInstalledCommandsEvent: (event: Event) => Promise<void>
   updateFavoriteRelaysEvent: (favoriteRelaysEvent: Event) => Promise<void>
+  updateUserEmojiListEvent: (userEmojiListEvent: Event) => Promise<void>
   updatePinListEvent: (pinListEvent: Event) => Promise<void>
+  updatePinnedUsersEvent: (pinnedUsersEvent: Event, privateTags?: string[][]) => Promise<void>
   updateNotificationsSeenAt: (skipPublish?: boolean) => Promise<void>
 }
 
@@ -103,29 +140,63 @@ export const useNostr = () => {
 }
 
 export function NostrProvider({ children }: { children: React.ReactNode }) {
+  const { enableDm } = useUserPreferences()
   const { t } = useTranslation()
   const { addDeletedEvent } = useDeletedEvent()
   const [accounts, setAccounts] = useState<TAccountPointer[]>(
     storage.getAccounts().map((act) => ({ pubkey: act.pubkey, signerType: act.signerType }))
   )
   const [account, setAccount] = useState<TAccountPointer | null>(null)
+  const [mailbox, setMailbox] = useState<{
+    account: TAccountPointer
+    onChange: (event: Event) => void
+  }>()
+  const [accountRead, setAccountRead] = useState<{
+    account: TAccountPointer
+    complete?: boolean
+    retry?: () => void
+  }>()
+  const currentAccount = useRef(account)
+  currentAccount.current = account
   const [nsec, setNsec] = useState<string | null>(null)
   const [ncryptsec, setNcryptsec] = useState<string | null>(null)
-  const [signer, setSigner] = useState<ISigner | null>(null)
+  const [signer, setSignerState] = useState<ISigner | null>(null)
+  const signerRef = useRef<ISigner | null>(null)
+  const setSigner = (next: ISigner | null) => {
+    const previous = signerRef.current
+    if (
+      previous !== next &&
+      (previous instanceof BunkerSigner || previous instanceof NostrConnectionSigner)
+    ) {
+      void previous.close().catch(console.error)
+    }
+    signerRef.current = next
+    setSignerState(next)
+  }
+  const loginAttempt = useRef(0)
+  const cancelInitialization = useRef<(() => void) | null>(null)
   const [openLoginDialog, setOpenLoginDialog] = useState(false)
   const [profile, setProfile] = useState<TProfile | null>(null)
   const [profileEvent, setProfileEvent] = useState<Event | null>(null)
-  const [relayList, setRelayList] = useState<TRelayList | null>(null)
+  const [relayList, setRelayList] = useAccountRelayList()
   const [followListEvent, setFollowListEvent] = useState<Event | null>(null)
   const [muteListEvent, setMuteListEvent] = useState<Event | null>(null)
+  const [pinnedUsersEvent, setPinnedUsersEvent] = useState<Event | null>(null)
   const [bookmarkListEvent, setBookmarkListEvent] = useState<Event | null>(null)
+  const [installedCommandsEvent, setInstalledCommandsEvent] = useState<Event | null>(null)
   const [favoriteRelaysEvent, setFavoriteRelaysEvent] = useState<Event | null>(null)
   const [userEmojiListEvent, setUserEmojiListEvent] = useState<Event | null>(null)
   const [pinListEvent, setPinListEvent] = useState<Event | null>(null)
   const [notificationsSeenAt, setNotificationsSeenAt] = useState(-1)
   const [isInitialized, setIsInitialized] = useState(false)
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
+  const passwordPromiseRef = useRef<{
+    resolve: (password: string) => void
+    reject: () => void
+  } | null>(null)
 
   useEffect(() => {
+    let disposed = false
     const init = async () => {
       if (hasNostrLoginHash()) {
         return await loginByNostrLoginHash()
@@ -137,241 +208,138 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
 
       await loginWithAccountPointer(act)
     }
-    init().then(() => {
-      setIsInitialized(true)
+    const pending = init()
+    let cancel!: () => void
+    const cancelled = new Promise<void>((resolve) => {
+      cancel = resolve
     })
+    cancelInitialization.current = cancel
+    void Promise.race([pending, cancelled])
+      .catch((error) => console.error('Account restore failed:', error))
+      .finally(() => {
+        if (cancelInitialization.current === cancel) cancelInitialization.current = null
+        if (!disposed) setIsInitialized(true)
+      })
 
     const handleHashChange = () => {
       if (hasNostrLoginHash()) {
-        loginByNostrLoginHash()
+        void loginByNostrLoginHash().catch((error) => console.error('Login failed:', error))
       }
     }
 
     window.addEventListener('hashchange', handleHashChange)
 
     return () => {
+      disposed = true
+      cancel()
+      loginAttempt.current += 1
+      passwordPromiseRef.current?.reject()
+      passwordPromiseRef.current = null
       window.removeEventListener('hashchange', handleHashChange)
     }
   }, [])
 
   useEffect(() => {
-    const init = async () => {
-      setRelayList(null)
-      setProfile(null)
-      setProfileEvent(null)
-      setNsec(null)
-      setFavoriteRelaysEvent(null)
-      setFollowListEvent(null)
-      setMuteListEvent(null)
-      setBookmarkListEvent(null)
-      setPinListEvent(null)
-      setNotificationsSeenAt(-1)
-      if (!account) {
-        return
-      }
+    const controller = new AbortController()
+    setAccountRead(undefined)
+    setMailbox(undefined)
+    setRelayList(null)
+    setProfile(null)
+    setProfileEvent(null)
+    setNsec(null)
+    setNcryptsec(null)
+    setFavoriteRelaysEvent(null)
+    setFollowListEvent(null)
+    setMuteListEvent(null)
+    setBookmarkListEvent(null)
+    setInstalledCommandsEvent(null)
+    setUserEmojiListEvent(null)
+    setPinListEvent(null)
+    setPinnedUsersEvent(null)
+    setNotificationsSeenAt(-1)
+    if (!account) return
 
-      const controller = new AbortController()
-      const storedNsec = storage.getAccountNsec(account.pubkey)
-      if (storedNsec) {
-        setNsec(storedNsec)
-      } else {
-        setNsec(null)
-      }
-      const storedNcryptsec = storage.getAccountNcryptsec(account.pubkey)
-      if (storedNcryptsec) {
-        setNcryptsec(storedNcryptsec)
-      } else {
-        setNcryptsec(null)
-      }
-
-      const storedNotificationsSeenAt = storage.getLastReadNotificationTime(account.pubkey)
-
-      const [
-        storedRelayListEvent,
-        storedProfileEvent,
-        storedFollowListEvent,
-        storedMuteListEvent,
-        storedBookmarkListEvent,
-        storedFavoriteRelaysEvent,
-        storedUserEmojiListEvent,
-        storedPinListEvent
-      ] = await Promise.all([
-        indexedDb.getReplaceableEvent(account.pubkey, kinds.RelayList),
-        indexedDb.getReplaceableEvent(account.pubkey, kinds.Metadata),
-        indexedDb.getReplaceableEvent(account.pubkey, kinds.Contacts),
-        indexedDb.getReplaceableEvent(account.pubkey, kinds.Mutelist),
-        indexedDb.getReplaceableEvent(account.pubkey, kinds.BookmarkList),
-        indexedDb.getReplaceableEvent(account.pubkey, ExtendedKind.FAVORITE_RELAYS),
-        indexedDb.getReplaceableEvent(account.pubkey, kinds.UserEmojiList),
-        indexedDb.getReplaceableEvent(account.pubkey, kinds.Pinlist)
-      ])
-      if (storedRelayListEvent) {
-        setRelayList(getRelayListFromEvent(storedRelayListEvent))
-      }
-      if (storedProfileEvent) {
-        setProfileEvent(storedProfileEvent)
-        setProfile(getProfileFromEvent(storedProfileEvent))
-      }
-      if (storedFollowListEvent) {
-        setFollowListEvent(storedFollowListEvent)
-      }
-      if (storedMuteListEvent) {
-        setMuteListEvent(storedMuteListEvent)
-      }
-      if (storedBookmarkListEvent) {
-        setBookmarkListEvent(storedBookmarkListEvent)
-      }
-      if (storedFavoriteRelaysEvent) {
-        setFavoriteRelaysEvent(storedFavoriteRelaysEvent)
-      }
-      if (storedUserEmojiListEvent) {
-        setUserEmojiListEvent(storedUserEmojiListEvent)
-      }
-      if (storedPinListEvent) {
-        setPinListEvent(storedPinListEvent)
-      }
-
-      const relayListEvents = await client.fetchEvents(BIG_RELAY_URLS, {
-        kinds: [kinds.RelayList],
-        authors: [account.pubkey]
-      })
-      const relayListEvent = getLatestEvent(relayListEvents) ?? storedRelayListEvent
-      const relayList = getRelayListFromEvent(relayListEvent)
-      if (relayListEvent) {
-        client.updateRelayListCache(relayListEvent)
-        await indexedDb.putReplaceableEvent(relayListEvent)
-      }
-      setRelayList(relayList)
-
-      const events = await client.fetchEvents(relayList.write.concat(BIG_RELAY_URLS).slice(0, 4), [
-        {
-          kinds: [
-            kinds.Metadata,
-            kinds.Contacts,
-            kinds.Mutelist,
-            kinds.BookmarkList,
-            ExtendedKind.FAVORITE_RELAYS,
-            ExtendedKind.BLOSSOM_SERVER_LIST,
-            kinds.UserEmojiList,
-            kinds.Pinlist
-          ],
-          authors: [account.pubkey]
-        },
-        {
-          kinds: [kinds.Application],
-          authors: [account.pubkey],
-          '#d': [ApplicationDataKey.NOTIFICATIONS_SEEN_AT]
-        }
-      ])
-      const sortedEvents = events.sort((a, b) => b.created_at - a.created_at)
-      const profileEvent = sortedEvents.find((e) => e.kind === kinds.Metadata)
-      const followListEvent = sortedEvents.find((e) => e.kind === kinds.Contacts)
-      const muteListEvent = sortedEvents.find((e) => e.kind === kinds.Mutelist)
-      const bookmarkListEvent = sortedEvents.find((e) => e.kind === kinds.BookmarkList)
-      const favoriteRelaysEvent = sortedEvents.find((e) => e.kind === ExtendedKind.FAVORITE_RELAYS)
-      const blossomServerListEvent = sortedEvents.find(
-        (e) => e.kind === ExtendedKind.BLOSSOM_SERVER_LIST
-      )
-      const userEmojiListEvent = sortedEvents.find((e) => e.kind === kinds.UserEmojiList)
-      const notificationsSeenAtEvent = sortedEvents.find(
-        (e) =>
-          e.kind === kinds.Application &&
-          getReplaceableEventIdentifier(e) === ApplicationDataKey.NOTIFICATIONS_SEEN_AT
-      )
-      const pinnedNotesEvent = sortedEvents.find((e) => e.kind === kinds.Pinlist)
-      if (profileEvent) {
-        const updatedProfileEvent = await indexedDb.putReplaceableEvent(profileEvent)
-        if (updatedProfileEvent.id === profileEvent.id) {
-          setProfileEvent(updatedProfileEvent)
-          setProfile(getProfileFromEvent(updatedProfileEvent))
-        }
-      } else if (!storedProfileEvent) {
-        setProfile({
-          pubkey: account.pubkey,
-          npub: pubkeyToNpub(account.pubkey) ?? '',
-          username: formatPubkey(account.pubkey)
-        })
-      }
-      if (followListEvent) {
-        const updatedFollowListEvent = await indexedDb.putReplaceableEvent(followListEvent)
-        if (updatedFollowListEvent.id === followListEvent.id) {
-          setFollowListEvent(followListEvent)
-        }
-      }
-      if (muteListEvent) {
-        const updatedMuteListEvent = await indexedDb.putReplaceableEvent(muteListEvent)
-        if (updatedMuteListEvent.id === muteListEvent.id) {
-          setMuteListEvent(muteListEvent)
-        }
-      }
-      if (bookmarkListEvent) {
-        const updateBookmarkListEvent = await indexedDb.putReplaceableEvent(bookmarkListEvent)
-        if (updateBookmarkListEvent.id === bookmarkListEvent.id) {
-          setBookmarkListEvent(bookmarkListEvent)
-        }
-      }
-      if (favoriteRelaysEvent) {
-        const updatedFavoriteRelaysEvent = await indexedDb.putReplaceableEvent(favoriteRelaysEvent)
-        if (updatedFavoriteRelaysEvent.id === favoriteRelaysEvent.id) {
-          setFavoriteRelaysEvent(updatedFavoriteRelaysEvent)
-        }
-      }
-      if (blossomServerListEvent) {
-        await client.updateBlossomServerListEventCache(blossomServerListEvent)
-      }
-      if (userEmojiListEvent) {
-        const updatedUserEmojiListEvent = await indexedDb.putReplaceableEvent(userEmojiListEvent)
-        if (updatedUserEmojiListEvent.id === userEmojiListEvent.id) {
-          setUserEmojiListEvent(updatedUserEmojiListEvent)
-        }
-      }
-      if (pinnedNotesEvent) {
-        const updatedPinnedNotesEvent = await indexedDb.putReplaceableEvent(pinnedNotesEvent)
-        if (updatedPinnedNotesEvent.id === pinnedNotesEvent.id) {
-          setPinListEvent(updatedPinnedNotesEvent)
-        }
-      }
-
-      const notificationsSeenAt = Math.max(
-        notificationsSeenAtEvent?.created_at ?? 0,
-        storedNotificationsSeenAt
-      )
-      setNotificationsSeenAt(notificationsSeenAt)
-      storage.setLastReadNotificationTime(account.pubkey, notificationsSeenAt)
-
-      client.initUserIndexFromFollowings(account.pubkey, controller.signal)
-      return controller
+    const { pubkey } = account
+    setNsec(storage.getAccountNsec(pubkey) ?? null)
+    setNcryptsec(storage.getAccountNcryptsec(pubkey) ?? null)
+    setProfile({
+      pubkey,
+      npub: pubkeyToNpub(pubkey) ?? '',
+      username: formatPubkey(pubkey)
+    })
+    const eventSetters: Partial<Record<number, (event: Event) => void>> = {
+      [kinds.Metadata]: (event) => {
+        setProfileEvent(event)
+        setProfile(getProfileFromEvent(event))
+      },
+      [kinds.Contacts]: setFollowListEvent,
+      [kinds.Mutelist]: setMuteListEvent,
+      [kinds.BookmarkList]: setBookmarkListEvent,
+      [ExtendedKind.NIP_CD_INSTALLED_COMMANDS]: setInstalledCommandsEvent,
+      [ExtendedKind.FAVORITE_RELAYS]: setFavoriteRelaysEvent,
+      [kinds.UserEmojiList]: setUserEmojiListEvent,
+      [kinds.Pinlist]: setPinListEvent,
+      [ExtendedKind.PINNED_USERS]: setPinnedUsersEvent
     }
-    const promise = init()
+    void bootstrapAccount(pubkey, controller.signal, {
+      isCurrent: () => currentAccount.current === account,
+      applyUpdate: (update) => {
+        switch (update.type) {
+          case 'relayListReady':
+            setMailbox({ account, onChange: update.onChange })
+            break
+          case 'reading':
+            setAccountRead(undefined)
+            break
+          case 'accountDataReady':
+            setAccountRead({ account, complete: update.complete })
+            break
+          case 'readFailed':
+            setAccountRead({ account, retry: update.retry })
+            break
+          case 'relayList':
+            setRelayList(update.relayList)
+            break
+          case 'notificationsSeenAt':
+            setNotificationsSeenAt(update.time)
+            break
+          case 'event':
+            eventSetters[update.event.kind]?.(update.event)
+            break
+        }
+      }
+    }).catch((error) => console.error('Account data initialization failed:', error))
+
+    return () => controller.abort()
+  }, [account])
+
+  useEffect(() => {
     return () => {
-      promise.then((controller) => {
-        controller?.abort()
-      })
+      dmService.destroy()
     }
   }, [account])
 
   useEffect(() => {
-    if (!account) return
+    if (!enableDm || !account) return
 
-    const initInteractions = async () => {
-      const pubkey = account.pubkey
-      const relayList = await client.fetchRelayList(pubkey)
-      const events = await client.fetchEvents(relayList.write.slice(0, 4), [
-        {
-          authors: [pubkey],
-          kinds: [kinds.Reaction, kinds.Repost],
-          limit: 100
-        },
-        {
-          '#P': [pubkey],
-          kinds: [kinds.Zap],
-          limit: 100
-        }
-      ])
-      noteStatsService.updateNoteStatsByEvents(events)
+    const initDm = async () => {
+      const encryptionKeypair = encryptionKeyService.getEncryptionKeypair(account.pubkey)
+      if (!encryptionKeypair) return
+
+      try {
+        await dmService.init(account.pubkey, encryptionKeypair)
+      } catch (error) {
+        console.error('Failed to initialize DM service:', error)
+      }
     }
-    initInteractions()
-  }, [account])
+    initDm()
+
+    return () => {
+      // Keep mounted DM page listeners intact so re-enabling the feature can
+      // resume cleanly; account changes are handled by the lifecycle effect above.
+      dmService.pause()
+    }
+  }, [account, enableDm])
 
   useEffect(() => {
     if (signer) {
@@ -393,6 +361,25 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     customEmojiService.init(userEmojiListEvent)
   }, [userEmojiListEvent])
 
+  const requestPassword = (): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      passwordPromiseRef.current = { resolve, reject }
+      setPasswordDialogOpen(true)
+    })
+  }
+
+  const handlePasswordConfirm = (password: string) => {
+    passwordPromiseRef.current?.resolve(password)
+    passwordPromiseRef.current = null
+    setPasswordDialogOpen(false)
+  }
+
+  const handlePasswordCancel = () => {
+    passwordPromiseRef.current?.reject()
+    passwordPromiseRef.current = null
+    setPasswordDialogOpen(false)
+  }
+
   const hasNostrLoginHash = () => {
     return window.location.hash && window.location.hash.startsWith('#nostr-login')
   }
@@ -411,35 +398,69 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const login = (signer: ISigner, act: TAccount) => {
+  const beginLogin = () => {
+    cancelInitialization.current?.()
+    cancelInitialization.current = null
+    loginAttempt.current += 1
+    passwordPromiseRef.current?.reject()
+    passwordPromiseRef.current = null
+    setPasswordDialogOpen(false)
+    return loginAttempt.current
+  }
+
+  // Authentication belongs to each login path. Committing an authenticated
+  // session is synchronous, so no newer logout/switch can interleave with it.
+  const login = (signer: ISigner, act: TAccount, attempt: number) => {
+    if (attempt !== loginAttempt.current) {
+      if (signer instanceof BunkerSigner || signer instanceof NostrConnectionSigner) {
+        void signer.close().catch(console.error)
+      }
+      throw new Error('Login cancelled')
+    }
     const newAccounts = storage.addAccount(act)
     setAccounts(newAccounts)
     storage.switchAccount(act)
-    setAccount({ pubkey: act.pubkey, signerType: act.signerType })
+    currentAccount.current = { pubkey: act.pubkey, signerType: act.signerType }
+    setAccount(currentAccount.current)
     setSigner(signer)
     return act.pubkey
   }
 
   const removeAccount = (act: TAccountPointer) => {
+    beginLogin()
     const newAccounts = storage.removeAccount(act)
     setAccounts(newAccounts)
-    if (account?.pubkey === act.pubkey) {
+    if (isSameAccount(currentAccount.current, act)) {
+      currentAccount.current = null
       setAccount(null)
       setSigner(null)
     }
   }
 
+  const getActivePrivkey = () => {
+    return signer instanceof NsecSigner ? signer.getPrivkey() : null
+  }
+
   const switchAccount = async (act: TAccountPointer | null) => {
+    const attempt = beginLogin()
     if (!act) {
+      currentAccount.current = null
       storage.switchAccount(null)
       setAccount(null)
       setSigner(null)
       return
     }
-    await loginWithAccountPointer(act)
+    try {
+      await loginWithAccountPointer(act, attempt)
+    } catch (error) {
+      if (attempt === loginAttempt.current) {
+        toast.error(t('Login failed') + ': ' + (error as Error).message)
+      }
+    }
   }
 
   const nsecLogin = async (nsecOrHex: string, password?: string, needSetup?: boolean) => {
+    const attempt = beginLogin()
     const nsecSigner = new NsecSigner()
     let privkey: Uint8Array
     if (nsecOrHex.startsWith('nsec')) {
@@ -454,36 +475,46 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
       throw new Error('invalid nsec or hex')
     }
     const pubkey = nsecSigner.login(privkey)
-    if (password) {
-      const ncryptsec = nip49.encrypt(privkey, password)
-      login(nsecSigner, { pubkey, signerType: 'ncryptsec', ncryptsec })
-    } else {
-      login(nsecSigner, { pubkey, signerType: 'nsec', nsec: nip19.nsecEncode(privkey) })
-    }
-    if (needSetup) {
-      setupNewUser(nsecSigner)
-    }
-    return pubkey
+    const newAccount: TAccount = password
+      ? { pubkey, signerType: 'ncryptsec', ncryptsec: nip49.encrypt(privkey, password) }
+      : { pubkey, signerType: 'nsec', nsec: nip19.nsecEncode(privkey) }
+    if (needSetup) await setupNewUser(nsecSigner)
+    return login(nsecSigner, newAccount, attempt)
   }
 
   const ncryptsecLogin = async (ncryptsec: string) => {
-    const password = prompt(t('Enter the password to decrypt your ncryptsec'))
-    if (!password) {
-      throw new Error('Password is required')
-    }
+    const attempt = beginLogin()
+    const password = await requestPassword()
     const privkey = nip49.decrypt(ncryptsec, password)
     const browserNsecSigner = new NsecSigner()
     const pubkey = browserNsecSigner.login(privkey)
-    return login(browserNsecSigner, { pubkey, signerType: 'ncryptsec', ncryptsec })
+    return login(browserNsecSigner, { pubkey, signerType: 'ncryptsec', ncryptsec }, attempt)
   }
 
   const npubLogin = async (npub: string) => {
+    const attempt = beginLogin()
     const npubSigner = new NpubSigner()
     const pubkey = npubSigner.login(npub)
-    return login(npubSigner, { pubkey, signerType: 'npub', npub })
+    return login(npubSigner, { pubkey, signerType: 'npub', npub }, attempt)
+  }
+
+  const nip55Login = async () => {
+    const attempt = beginLogin()
+    const signer = await Nip55Signer.login()
+    const pubkey = await signer.getPublicKey()
+    return login(
+      signer,
+      {
+        pubkey,
+        signerType: 'nip-55',
+        signerPackageName: signer.packageName
+      },
+      attempt
+    )
   }
 
   const nip07Login = async () => {
+    const attempt = beginLogin()
     try {
       const nip07Signer = new Nip07Signer()
       await nip07Signer.init()
@@ -491,14 +522,19 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
       if (!pubkey) {
         throw new Error('You did not allow to access your pubkey')
       }
-      return login(nip07Signer, { pubkey, signerType: 'nip-07' })
+      return login(nip07Signer, { pubkey, signerType: 'nip-07' }, attempt)
     } catch (err) {
-      toast.error(t('Login failed') + ': ' + (err as Error).message)
+      if (attempt === loginAttempt.current) {
+        toast.error(t('Login failed') + ': ' + (err as Error).message)
+      }
       throw err
     }
   }
 
-  const bunkerLogin = async (bunker: string) => {
+  // `pomegranateCentral` is set for accounts created via "Login with Google";
+  // persisting it marks the account as a pomegranate account.
+  const bunkerLogin = async (bunker: string, pomegranateCentral?: string, needSetup = false) => {
+    const attempt = beginLogin()
     const bunkerSigner = new BunkerSigner()
     const pubkey = await bunkerSigner.login(bunker)
     if (!pubkey) {
@@ -506,15 +542,22 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     }
     const bunkerUrl = new URL(bunker)
     bunkerUrl.searchParams.delete('secret')
-    return login(bunkerSigner, {
-      pubkey,
-      signerType: 'bunker',
-      bunker: bunkerUrl.toString(),
-      bunkerClientSecretKey: bunkerSigner.getClientSecretKey()
-    })
+    if (needSetup) await setupNewUser(bunkerSigner)
+    return login(
+      bunkerSigner,
+      {
+        pubkey,
+        signerType: 'bunker',
+        bunker: bunkerUrl.toString(),
+        bunkerClientSecretKey: bunkerSigner.getClientSecretKey(),
+        ...(pomegranateCentral ? { pomegranateCentral } : {})
+      },
+      attempt
+    )
   }
 
   const nostrConnectionLogin = async (clientSecretKey: Uint8Array, connectionString: string) => {
+    const attempt = beginLogin()
     const bunkerSigner = new NostrConnectionSigner(clientSecretKey, connectionString)
     const loginResult = await bunkerSigner.login()
     if (!loginResult.pubkey) {
@@ -522,15 +565,22 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     }
     const bunkerUrl = new URL(loginResult.bunkerString!)
     bunkerUrl.searchParams.delete('secret')
-    return login(bunkerSigner, {
-      pubkey: loginResult.pubkey,
-      signerType: 'bunker',
-      bunker: bunkerUrl.toString(),
-      bunkerClientSecretKey: bunkerSigner.getClientSecretKey()
-    })
+    return login(
+      bunkerSigner,
+      {
+        pubkey: loginResult.pubkey,
+        signerType: 'bunker',
+        bunker: bunkerUrl.toString(),
+        bunkerClientSecretKey: bunkerSigner.getClientSecretKey()
+      },
+      attempt
+    )
   }
 
-  const loginWithAccountPointer = async (act: TAccountPointer): Promise<string | null> => {
+  const loginWithAccountPointer = async (
+    act: TAccountPointer,
+    attempt = beginLogin()
+  ): Promise<string | null> => {
     let account = storage.findAccount(act)
     if (!account) {
       return null
@@ -538,74 +588,136 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     if (account.signerType === 'nsec' || account.signerType === 'browser-nsec') {
       if (account.nsec) {
         const browserNsecSigner = new NsecSigner()
-        browserNsecSigner.login(account.nsec)
+        if (browserNsecSigner.login(account.nsec) !== account.pubkey) {
+          throw new Error('Signer public key does not match account')
+        }
         // Migrate to nsec
         if (account.signerType === 'browser-nsec') {
-          storage.removeAccount(account)
           account = { ...account, signerType: 'nsec' }
-          storage.addAccount(account)
         }
-        return login(browserNsecSigner, account)
+        return login(browserNsecSigner, account, attempt)
       }
     } else if (account.signerType === 'ncryptsec') {
       if (account.ncryptsec) {
-        const password = prompt(t('Enter the password to decrypt your ncryptsec'))
-        if (!password) {
+        try {
+          const password = await requestPassword()
+          const privkey = nip49.decrypt(account.ncryptsec, password)
+          const browserNsecSigner = new NsecSigner()
+          if (browserNsecSigner.login(privkey) !== account.pubkey) {
+            throw new Error('Signer public key does not match account')
+          }
+          return login(browserNsecSigner, account, attempt)
+        } catch {
           return null
         }
-        const privkey = nip49.decrypt(account.ncryptsec, password)
-        const browserNsecSigner = new NsecSigner()
-        browserNsecSigner.login(privkey)
-        return login(browserNsecSigner, account)
       }
     } else if (account.signerType === 'nip-07') {
       const nip07Signer = new Nip07Signer()
       await nip07Signer.init()
-      return login(nip07Signer, account)
+      if ((await nip07Signer.getPublicKey()) !== account.pubkey) {
+        throw new Error('Signer public key does not match account')
+      }
+      return login(nip07Signer, account, attempt)
     } else if (account.signerType === 'bunker') {
       if (account.bunker && account.bunkerClientSecretKey) {
         const bunkerSigner = new BunkerSigner(account.bunkerClientSecretKey)
-        const pubkey = await bunkerSigner.login(account.bunker, false)
-        if (!pubkey) {
-          storage.removeAccount(account)
-          return null
-        }
-        if (pubkey !== account.pubkey) {
-          storage.removeAccount(account)
-          account = { ...account, pubkey }
-          storage.addAccount(account)
-        }
-        return login(bunkerSigner, account)
+        await bunkerSigner.restore(account.bunker, account.pubkey)
+        return login(bunkerSigner, account, attempt)
+      }
+    } else if (account.signerType === 'nip-55') {
+      if (isAndroid() && account.signerPackageName) {
+        return login(new Nip55Signer(account.pubkey, account.signerPackageName), account, attempt)
       }
     } else if (account.signerType === 'npub' && account.npub) {
       const npubSigner = new NpubSigner()
       const pubkey = npubSigner.login(account.npub)
       if (!pubkey) {
-        storage.removeAccount(account)
         return null
       }
       if (pubkey !== account.pubkey) {
-        storage.removeAccount(account)
-        account = { ...account, pubkey }
-        storage.addAccount(account)
+        const previous = account
+        const result = login(npubSigner, { ...account, pubkey }, attempt)
+        setAccounts(storage.removeAccount(previous))
+        return result
       }
-      return login(npubSigner, account)
+      return login(npubSigner, account, attempt)
     }
-    storage.removeAccount(account)
+    // Missing credentials can be caused by a transient safeStorage or IPC
+    // failure. Automatic login must never turn that into destructive logout.
     return null
   }
 
+  // Construct a signer instance for an account without touching global state or
+  // storage (no migrations, no account removal). npub accounts are read-only and
+  // return null.
+  const buildSignerForAccount = async (account: TAccount): Promise<ISigner | null> => {
+    if (account.signerType === 'nsec' || account.signerType === 'browser-nsec') {
+      if (account.nsec) {
+        const nsecSigner = new NsecSigner()
+        nsecSigner.login(account.nsec)
+        return nsecSigner
+      }
+    } else if (account.signerType === 'ncryptsec') {
+      if (account.ncryptsec) {
+        const password = await requestPassword()
+        const privkey = nip49.decrypt(account.ncryptsec, password)
+        const nsecSigner = new NsecSigner()
+        nsecSigner.login(privkey)
+        return nsecSigner
+      }
+    } else if (account.signerType === 'nip-55') {
+      if (isAndroid() && account.signerPackageName) {
+        return new Nip55Signer(account.pubkey, account.signerPackageName)
+      }
+    } else if (account.signerType === 'nip-07') {
+      const nip07Signer = new Nip07Signer()
+      await nip07Signer.init()
+      return nip07Signer
+    } else if (account.signerType === 'bunker') {
+      if (account.bunker && account.bunkerClientSecretKey) {
+        const bunkerSigner = new BunkerSigner(account.bunkerClientSecretKey)
+        await bunkerSigner.restore(account.bunker, account.pubkey)
+        return bunkerSigner
+      }
+    }
+    return null
+  }
+
+  const getSignerForAccount = async (act: TAccount): Promise<ISigner | null> => {
+    // Reuse the active signer when it already matches the requested account.
+    if (signer && isSameAccount(account, act)) {
+      return signer
+    }
+    // Stored accounts usually arrive as pointers. A temporary account may carry
+    // its own credentials and deliberately never be added to account storage.
+    const sourceAccount = storage.findAccount(act) ?? act
+    try {
+      const newSigner = await buildSignerForAccount(sourceAccount)
+      if (!newSigner) {
+        return null
+      }
+      // Guard against the signer resolving to a different identity (e.g. a NIP-07
+      // extension currently set to another account) — never sign with the wrong key.
+      const signerPubkey = await newSigner.getPublicKey()
+      if (signerPubkey !== act.pubkey) {
+        return null
+      }
+      return newSigner
+    } catch {
+      return null
+    }
+  }
+
   const setupNewUser = async (signer: ISigner) => {
-    await Promise.allSettled([
-      client.publishEvent(BIG_RELAY_URLS, await signer.signEvent(createFollowListDraftEvent([]))),
-      client.publishEvent(BIG_RELAY_URLS, await signer.signEvent(createMuteListDraftEvent([]))),
-      client.publishEvent(
-        BIG_RELAY_URLS,
-        await signer.signEvent(
-          createRelayListDraftEvent(BIG_RELAY_URLS.map((url) => ({ url, scope: 'both' })))
-        )
-      )
-    ])
+    try {
+      const results = await setupNewAccount(signer)
+      const failures = results.filter((result) => result.status === 'rejected')
+      if (failures.length) {
+        console.warn('Some new account defaults could not be initialized:', failures)
+      }
+    } catch (error) {
+      console.warn('Failed to initialize new account lists:', error)
+    }
   }
 
   const signEvent = async (draftEvent: TDraftEvent) => {
@@ -618,36 +730,58 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
 
   const publish = async (
     draftEvent: TDraftEvent,
-    { minPow = 0, ...options }: TPublishOptions = {}
+    { minPow = 0, attempt, beforeBroadcast, ...options }: TEventPublishOptions = {}
   ) => {
     if (!account || !signer || account.signerType === 'npub') {
       throw new Error('You need to login first')
     }
 
+    const checkAttempt = () => {
+      attempt?.signal.throwIfAborted()
+      if (attempt && !isSameAccount(currentAccount.current, account)) {
+        throw new Error(t('Cancelled'))
+      }
+    }
+    checkAttempt()
     const draft = JSON.parse(JSON.stringify(draftEvent)) as TDraftEvent
     let event: VerifiedEvent
     if (minPow > 0) {
-      const unsignedEvent = await minePow({ ...draft, pubkey: account.pubkey }, minPow)
+      attempt?.setDifficulty(minPow)
+      const unsignedEvent = await minePow(
+        { ...draft, pubkey: account.pubkey },
+        minPow,
+        attempt?.signal
+      )
+      checkAttempt()
+      attempt?.setDifficulty()
       event = await signEvent(unsignedEvent)
     } else {
       event = await signEvent(draft)
     }
 
+    checkAttempt()
     if (event.kind !== kinds.Application && event.pubkey !== account.pubkey) {
       const eventAuthor = await client.fetchProfile(event.pubkey)
-      const result = confirm(
+      const result = await dialogService.confirm(
         t(
           'You are about to publish an event signed by [{{eventAuthorName}}]. You are currently logged in as [{{currentUsername}}]. Are you sure?',
           { eventAuthorName: eventAuthor?.username, currentUsername: profile?.username }
         )
       )
-      if (!result) {
+      if (!result || currentAccount.current?.pubkey !== account.pubkey) {
         throw new Error(t('Cancelled'))
       }
     }
 
+    checkAttempt()
     const relays = await client.determineTargetRelays(event, options)
-
+    if (beforeBroadcast) {
+      checkAttempt()
+      await beforeBroadcast(event)
+      if (!isSameAccount(currentAccount.current, account)) throw new Error(t('Cancelled'))
+    }
+    checkAttempt()
+    attempt?.beginBroadcast()
     await client.publishEvent(relays, event)
     return event
   }
@@ -695,6 +829,31 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     return signer?.nip04Decrypt(pubkey, cipherText) ?? ''
   }
 
+  const nip44Encrypt = async (pubkey: string, plainText: string) => {
+    return signer?.nip44Encrypt(pubkey, plainText) ?? ''
+  }
+
+  const nip44Decrypt = async (pubkey: string, cipherText: string) => {
+    return signer?.nip44Decrypt(pubkey, cipherText) ?? ''
+  }
+
+  const hasEncryptionKey = () => {
+    if (!account) return false
+    return encryptionKeyService.hasEncryptionKey(account.pubkey)
+  }
+
+  const getEncryptionKeypair = (): TEncryptionKeypair | null => {
+    if (!account) return null
+    return encryptionKeyService.getEncryptionKeypair(account.pubkey)
+  }
+
+  const ensureEncryptionKey = async (): Promise<TEncryptionKeypair> => {
+    if (!account || !signer) {
+      throw new Error('Not logged in')
+    }
+    return encryptionKeyService.initializeEncryption(signer, account.pubkey)
+  }
+
   const checkLogin = async <T,>(cb?: () => T): Promise<T | void> => {
     if (signer) {
       return cb && cb()
@@ -702,13 +861,17 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     return setOpenLoginDialog(true)
   }
 
+  const retryAccountRead = accountRead?.account === account ? accountRead?.retry : undefined
+
   const updateRelayListEvent = async (relayListEvent: Event) => {
-    const newRelayList = await indexedDb.putReplaceableEvent(relayListEvent)
-    setRelayList(getRelayListFromEvent(newRelayList))
+    const newRelayList = await client.updateRelayListCache(relayListEvent)
+    if (currentAccount.current !== account) return
+    if (mailbox?.account === account) mailbox.onChange(newRelayList)
   }
 
   const updateProfileEvent = async (profileEvent: Event) => {
     const newProfileEvent = await indexedDb.putReplaceableEvent(profileEvent)
+    if (currentAccount.current !== account) return
     setProfileEvent(newProfileEvent)
     setProfile(getProfileFromEvent(newProfileEvent))
   }
@@ -725,8 +888,11 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     const newMuteListEvent = await indexedDb.putReplaceableEvent(muteListEvent)
     if (newMuteListEvent.id !== muteListEvent.id) return
 
-    await indexedDb.putMuteDecryptedTags(muteListEvent.id, privateTags)
-    setMuteListEvent(muteListEvent)
+    await indexedDb.putDecryptedContent(muteListEvent.id, JSON.stringify(privateTags))
+    if (currentAccount.current !== account) return
+    setMuteListEvent((current) =>
+      current && compareEvents(current, muteListEvent) >= 0 ? current : muteListEvent
+    )
   }
 
   const updateBookmarkListEvent = async (bookmarkListEvent: Event) => {
@@ -738,9 +904,22 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
 
   const updateFavoriteRelaysEvent = async (favoriteRelaysEvent: Event) => {
     const newFavoriteRelaysEvent = await indexedDb.putReplaceableEvent(favoriteRelaysEvent)
-    if (newFavoriteRelaysEvent.id !== favoriteRelaysEvent.id) return
+    if (currentAccount.current !== account || newFavoriteRelaysEvent.id !== favoriteRelaysEvent.id)
+      return
 
     setFavoriteRelaysEvent(newFavoriteRelaysEvent)
+  }
+
+  const updateInstalledCommandsEvent = async (event: Event) => {
+    const latest = await indexedDb.putReplaceableEvent(event).catch(() => event)
+    if (currentAccount.current?.pubkey === latest.pubkey) setInstalledCommandsEvent(latest)
+  }
+
+  const updateUserEmojiListEvent = async (userEmojiListEvent: Event) => {
+    const newUserEmojiListEvent = await indexedDb.putReplaceableEvent(userEmojiListEvent)
+    if (newUserEmojiListEvent.id !== userEmojiListEvent.id) return
+
+    setUserEmojiListEvent(newUserEmojiListEvent)
   }
 
   const updatePinListEvent = async (pinListEvent: Event) => {
@@ -750,25 +929,39 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     setPinListEvent(newPinListEvent)
   }
 
+  const updatePinnedUsersEvent = async (pinnedUsersEvent: Event, privateTags?: string[][]) => {
+    const newPinnedUsersEvent = await indexedDb.putReplaceableEvent(pinnedUsersEvent)
+    if (newPinnedUsersEvent.id !== pinnedUsersEvent.id) return
+
+    if (privateTags) {
+      await indexedDb.putDecryptedContent(pinnedUsersEvent.id, JSON.stringify(privateTags))
+    }
+    if (currentAccount.current !== account) return
+    setPinnedUsersEvent((current) =>
+      current && compareEvents(current, newPinnedUsersEvent) >= 0 ? current : newPinnedUsersEvent
+    )
+  }
+
   const updateNotificationsSeenAt = async (skipPublish = false) => {
     if (!account) return
 
     const now = dayjs().unix()
     storage.setLastReadNotificationTime(account.pubkey, now)
-    setTimeout(() => {
-      setNotificationsSeenAt(now)
-    }, 5_000)
+    setNotificationsSeenAt(now)
 
     // Prevent too frequent requests for signing seen notifications events
     const lastPublishedSeenNotificationsAtEventAt =
       lastPublishedSeenNotificationsAtEventAtMap.get(account.pubkey) ?? -1
     if (
       !skipPublish &&
+      !storage.getDisableNotificationSync() &&
       (lastPublishedSeenNotificationsAtEventAt < 0 ||
         now - lastPublishedSeenNotificationsAtEventAt > 10 * 60) // 10 minutes
     ) {
-      await publish(createSeenNotificationsAtDraftEvent())
       lastPublishedSeenNotificationsAtEventAtMap.set(account.pubkey, now)
+      await publish(createSeenNotificationsAtDraftEvent()).catch(() => {
+        // ignore
+      })
     }
   }
 
@@ -776,6 +969,10 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
     <NostrContext.Provider
       value={{
         isInitialized,
+        isRelayListReady: mailbox?.account === account,
+        isAccountDataReady: accountRead?.account === account && accountRead.complete !== undefined,
+        isAccountDataComplete: accountRead?.account === account && accountRead.complete === true,
+        retryAccountRead,
         pubkey: account?.pubkey ?? null,
         profile,
         profileEvent,
@@ -783,18 +980,23 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
         followListEvent,
         muteListEvent,
         bookmarkListEvent,
+        installedCommandsEvent,
         favoriteRelaysEvent,
         userEmojiListEvent,
         pinListEvent,
+        pinnedUsersEvent,
         notificationsSeenAt,
         account,
         accounts,
         nsec,
         ncryptsec,
         switchAccount,
+        getSignerForAccount,
+        getActivePrivkey,
         nsecLogin,
         ncryptsecLogin,
         nip07Login,
+        nip55Login,
         bunkerLogin,
         nostrConnectionLogin,
         npubLogin,
@@ -804,6 +1006,12 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
         signHttpAuth,
         nip04Encrypt,
         nip04Decrypt,
+        nip44Encrypt,
+        nip44Decrypt,
+        signer,
+        hasEncryptionKey,
+        getEncryptionKeypair,
+        ensureEncryptionKey,
         startLogin: () => setOpenLoginDialog(true),
         checkLogin,
         signEvent,
@@ -812,13 +1020,23 @@ export function NostrProvider({ children }: { children: React.ReactNode }) {
         updateFollowListEvent,
         updateMuteListEvent,
         updateBookmarkListEvent,
+        updateInstalledCommandsEvent,
         updateFavoriteRelaysEvent,
+        updateUserEmojiListEvent,
         updatePinListEvent,
+        updatePinnedUsersEvent,
         updateNotificationsSeenAt
       }}
     >
       {children}
       <LoginDialog open={openLoginDialog} setOpen={setOpenLoginDialog} />
+      <PasswordInputDialog
+        open={passwordDialogOpen}
+        title={t('Enter Password')}
+        description={t('Enter the password to decrypt your ncryptsec')}
+        onConfirm={handlePasswordConfirm}
+        onCancel={handlePasswordCancel}
+      />
     </NostrContext.Provider>
   )
 }

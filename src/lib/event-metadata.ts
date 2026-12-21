@@ -1,32 +1,37 @@
-import { BIG_RELAY_URLS, MAX_PINNED_NOTES, POLL_TYPE } from '@/constants'
+import { MAX_PINNED_NOTES, POLL_TYPE } from '@/constants'
 import { TEmoji, TPollType, TRelayList, TRelaySet } from '@/types'
-import { Event, kinds } from 'nostr-tools'
+import { Event } from 'nostr-tools'
 import { buildATag } from './draft-event'
 import { getReplaceableEventIdentifier } from './event'
-import { getAmountFromInvoice, getLightningAddressFromProfile } from './lightning'
-import { formatPubkey, pubkeyToNpub } from './pubkey'
-import { generateBech32IdFromETag, tagNameEquals } from './tag'
-import { isWebsocketUrl, normalizeHttpUrl, normalizeUrl } from './url'
-import { isTorBrowser } from './utils'
+import { getLightningAddressFromProfile } from './lightning'
+import { formatPubkey, isValidPubkey, pubkeyToNpub } from './pubkey'
+import { getDefaultRelayUrls } from './relay'
+import { getEmojiInfosFromEmojiTags, tagNameEquals } from './tag'
+import { isOnionUrl, isWebsocketUrl, normalizeHttpUrl, normalizeUrl } from './url'
 
-export function getRelayListFromEvent(event?: Event | null) {
+export function getRelayListFromEvent(
+  event?: Event | null,
+  filterOutOnionRelays: boolean = true,
+  relayFilter?: (url: string) => boolean
+): TRelayList {
+  const defaultRelays = getDefaultRelayUrls()
+
   if (!event) {
-    return { write: BIG_RELAY_URLS, read: BIG_RELAY_URLS, originalRelays: [] }
+    return { write: defaultRelays, read: defaultRelays, originalRelays: [] }
   }
 
-  const torBrowserDetected = isTorBrowser()
   const relayList = { write: [], read: [], originalRelays: [] } as TRelayList
   event.tags.filter(tagNameEquals('r')).forEach(([, url, type]) => {
     if (!url || !isWebsocketUrl(url)) return
 
     const normalizedUrl = normalizeUrl(url)
     if (!normalizedUrl) return
+    if (relayFilter && !relayFilter(normalizedUrl)) return
 
     const scope = type === 'read' ? 'read' : type === 'write' ? 'write' : 'both'
     relayList.originalRelays.push({ url: normalizedUrl, scope })
 
-    // Filter out .onion URLs if not using Tor browser
-    if (normalizedUrl.endsWith('.onion/') && !torBrowserDetected) return
+    if (filterOutOnionRelays && isOnionUrl(normalizedUrl)) return
 
     if (type === 'write') {
       relayList.write.push(normalizedUrl)
@@ -38,11 +43,11 @@ export function getRelayListFromEvent(event?: Event | null) {
     }
   })
 
-  // If there are too many relays, use the default BIG_RELAY_URLS
+  // If there are too many relays, use the default relays
   // Because they don't know anything about relays, their settings cannot be trusted
   return {
-    write: relayList.write.length && relayList.write.length <= 8 ? relayList.write : BIG_RELAY_URLS,
-    read: relayList.read.length && relayList.write.length <= 8 ? relayList.read : BIG_RELAY_URLS,
+    write: relayList.write.length && relayList.write.length <= 8 ? relayList.write : defaultRelays,
+    read: relayList.read.length && relayList.write.length <= 8 ? relayList.read : defaultRelays,
     originalRelays: relayList.originalRelays
   }
 }
@@ -54,6 +59,10 @@ export function getProfileFromEvent(event: Event) {
       profileObj.display_name?.trim() ||
       profileObj.name?.trim() ||
       profileObj.nip05?.split('@')[0]?.trim()
+
+    // Extract emojis from emoji tags according to NIP-30
+    const emojis = getEmojiInfosFromEmojiTags(event.tags)
+
     return {
       pubkey: event.pubkey,
       npub: pubkeyToNpub(event.pubkey) ?? '',
@@ -67,7 +76,9 @@ export function getProfileFromEvent(event: Event) {
       lud06: profileObj.lud06,
       lud16: profileObj.lud16,
       lightningAddress: getLightningAddressFromProfile(profileObj),
-      created_at: event.created_at
+      sp: profileObj.sp,
+      created_at: event.created_at,
+      emojis: emojis.length > 0 ? emojis : undefined
     }
   } catch (err) {
     console.error(event.content, err)
@@ -93,72 +104,6 @@ export function getRelaySetFromEvent(event: Event): TRelaySet {
   }
 
   return { id, name, relayUrls, aTag: buildATag(event) }
-}
-
-export function getZapInfoFromEvent(receiptEvent: Event) {
-  if (receiptEvent.kind !== kinds.Zap) return null
-
-  let senderPubkey: string | undefined
-  let recipientPubkey: string | undefined
-  let originalEventId: string | undefined
-  let eventId: string | undefined
-  let invoice: string | undefined
-  let amount: number | undefined
-  let comment: string | undefined
-  let description: string | undefined
-  let preimage: string | undefined
-  try {
-    receiptEvent.tags.forEach((tag) => {
-      const [tagName, tagValue] = tag
-      switch (tagName) {
-        case 'P':
-          senderPubkey = tagValue
-          break
-        case 'p':
-          recipientPubkey = tagValue
-          break
-        case 'e':
-          originalEventId = tag[1]
-          eventId = generateBech32IdFromETag(tag)
-          break
-        case 'bolt11':
-          invoice = tagValue
-          break
-        case 'description':
-          description = tagValue
-          break
-        case 'preimage':
-          preimage = tagValue
-          break
-      }
-    })
-    if (!recipientPubkey || !invoice) return null
-    amount = invoice ? getAmountFromInvoice(invoice) : 0
-    if (description) {
-      try {
-        const zapRequest = JSON.parse(description)
-        comment = zapRequest.content
-        if (!senderPubkey) {
-          senderPubkey = zapRequest.pubkey
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    return {
-      senderPubkey,
-      recipientPubkey,
-      eventId,
-      originalEventId,
-      invoice,
-      amount,
-      comment,
-      preimage
-    }
-  } catch {
-    return null
-  }
 }
 
 export function getLongFormArticleMetadataFromEvent(event: Event) {
@@ -355,11 +300,14 @@ export function getEmojisAndEmojiSetsFromEvent(event: Event) {
   return { emojis, emojiSetPointers }
 }
 
-export function getEmojisFromEvent(event: Event): TEmoji[] {
+export function getEmojiPackInfoFromEvent(event: Event) {
+  let title: string | undefined
   const emojis: TEmoji[] = []
 
   event.tags.forEach(([tagName, ...tagValues]) => {
-    if (tagName === 'emoji' && tagValues.length >= 2) {
+    if (tagName === 'title' && tagValues[0]) {
+      title = tagValues[0]
+    } else if (tagName === 'emoji' && tagValues.length >= 2) {
       emojis.push({
         shortcode: tagValues[0],
         url: tagValues[1]
@@ -367,7 +315,44 @@ export function getEmojisFromEvent(event: Event): TEmoji[] {
     }
   })
 
-  return emojis
+  return { title, emojis }
+}
+
+export function getEmojisFromEvent(event: Event): TEmoji[] {
+  const info = getEmojiPackInfoFromEvent(event)
+  return info.emojis
+}
+
+export function getVideoMetadataFromEvent(event: Event) {
+  let title: string | undefined
+  const tags = new Set<string>()
+
+  event.tags.forEach(([tagName, tagValue]) => {
+    if (tagName === 'title') {
+      title = tagValue
+    } else if (tagName === 't' && tagValue && tags.size < 6) {
+      const normalizedTagValue = tagValue.toLocaleLowerCase()
+      if (normalizedTagValue.startsWith('#')) {
+        tags.add(normalizedTagValue)
+      } else {
+        tags.add(`#${normalizedTagValue}`) // Ensure the tag is treated as a hashtag
+      }
+    }
+  })
+
+  return { title, tags: Array.from(tags) }
+}
+
+export function getFavoriteRelayUrlsFromEvent(event: Event): string[] {
+  const urls = new Set<string>()
+  event.tags.forEach(([tagName, tagValue]) => {
+    if (tagName !== 'relay' && tagName !== 'r') return
+    if (!tagValue || !isWebsocketUrl(tagValue)) return
+
+    const normalizedUrl = normalizeUrl(tagValue)
+    if (normalizedUrl) urls.add(normalizedUrl)
+  })
+  return Array.from(urls)
 }
 
 export function getStarsFromRelayReviewEvent(event: Event): number {
@@ -390,3 +375,30 @@ export function getPinnedEventHexIdSetFromPinListEvent(event?: Event | null): Se
       .slice(0, MAX_PINNED_NOTES) ?? []
   )
 }
+
+export function getFollowPackInfoFromEvent(event: Event) {
+  let title: string | undefined
+  let description: string | undefined
+  let image: string | undefined
+  const pubkeys: string[] = []
+
+  event.tags.forEach(([tagName, tagValue]) => {
+    if (tagName === 'title') {
+      title = tagValue
+    } else if (tagName === 'description') {
+      description = tagValue
+    } else if (tagName === 'image') {
+      image = tagValue
+    } else if (tagName === 'p' && isValidPubkey(tagValue)) {
+      pubkeys.push(tagValue)
+    }
+  })
+
+  if (!title) {
+    title = event.tags.find(tagNameEquals('d'))?.[1] ?? 'Untitled Follow Pack'
+  }
+
+  return { title, description, image, pubkeys }
+}
+
+export { getZapInfoFromEvent } from './zap-info'

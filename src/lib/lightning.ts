@@ -1,11 +1,5 @@
 import { TProfile } from '@/types'
-import { Invoice } from '@getalby/lightning-tools'
 import { isEmail } from './utils'
-
-export function getAmountFromInvoice(invoice: string): number {
-  const _invoice = new Invoice({ pr: invoice }) // TODO: need to validate
-  return _invoice.satoshi
-}
 
 export function formatAmount(amount: number) {
   if (amount < 1000) return amount
@@ -18,6 +12,7 @@ export function getLightningAddressFromProfile(profile: TProfile) {
   const { lud16: a, lud06: b } = profile
   let lud16: string | undefined
   let lud06: string | undefined
+
   if (a && isEmail(a)) {
     lud16 = a
   } else if (b && isEmail(b)) {
@@ -30,3 +25,5 @@ export function getLightningAddressFromProfile(profile: TProfile) {
 
   return lud16 || lud06 || undefined
 }
+
+export { getAmountFromInvoice, getInvoiceDetails } from './lightning-invoice'

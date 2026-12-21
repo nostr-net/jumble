@@ -1,7 +1,6 @@
 import Image from '@/components/Image'
 import { useFetchEvent } from '@/hooks'
-import { generateBech32IdFromATag, generateBech32IdFromETag, tagNameEquals } from '@/lib/tag'
-import { useNostr } from '@/providers/NostrProvider'
+import { getReactionTargetId } from '@/lib/notification'
 import { Heart } from 'lucide-react'
 import { Event } from 'nostr-tools'
 import { useMemo } from 'react'
@@ -10,21 +9,15 @@ import Notification from './Notification'
 
 export function ReactionNotification({
   notification,
-  isNew = false
+  isNew = false,
+  onVisibilityChange
 }: {
   notification: Event
   isNew?: boolean
+  onVisibilityChange?: (isVisible: boolean) => void
 }) {
   const { t } = useTranslation()
-  const { pubkey } = useNostr()
-  const eventId = useMemo(() => {
-    const aTag = notification.tags.findLast(tagNameEquals('a'))
-    if (aTag) {
-      return generateBech32IdFromATag(aTag)
-    }
-    const eTag = notification.tags.findLast(tagNameEquals('e'))
-    return eTag ? generateBech32IdFromETag(eTag) : undefined
-  }, [notification, pubkey])
+  const eventId = useMemo(() => getReactionTargetId(notification), [notification])
   const { event } = useFetchEvent(eventId)
   const reaction = useMemo(() => {
     if (!notification.content || notification.content === '+') {
@@ -40,29 +33,34 @@ export function ReactionNotification({
           <Image
             image={{ url: emojiUrl, pubkey: notification.pubkey }}
             alt={emojiName}
-            className="w-6 h-6"
-            classNames={{ errorPlaceholder: 'bg-transparent' }}
+            className="h-6 w-6"
+            classNames={{ errorPlaceholder: 'bg-transparent', wrapper: 'rounded-md' }}
             errorPlaceholder={<Heart size={24} className="text-red-400" />}
           />
         )
       }
     }
+    if (notification.content.length > 4) {
+      return null
+    }
     return notification.content
   }, [notification])
 
-  if (!event || !eventId) {
+  if (!event || !eventId || !reaction) {
     return null
   }
-
   return (
     <Notification
       notificationId={notification.id}
-      icon={<div className="text-xl min-w-6 text-center">{reaction}</div>}
+      icon={<div className="min-w-6 text-center text-xl">{reaction}</div>}
       sender={notification.pubkey}
       sentAt={notification.created_at}
       targetEvent={event}
+      targetIsContext
       description={t('reacted to your note')}
+      otherNoteDescription={t('reacted to a note')}
       isNew={isNew}
+      onVisibilityChange={onVisibilityChange}
     />
   )
 }

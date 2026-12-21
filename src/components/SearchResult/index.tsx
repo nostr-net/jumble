@@ -1,4 +1,5 @@
-import { BIG_RELAY_URLS, SEARCHABLE_RELAY_URLS } from '@/constants'
+import { SPECIAL_FEED_ID } from '@/constants'
+import { getDefaultRelayUrls, getSearchRelayUrls } from '@/lib/relay'
 import { TSearchParams } from '@/types'
 import NormalFeed from '../NormalFeed'
 import Profile from '../Profile'
@@ -19,7 +20,8 @@ export default function SearchResult({ searchParams }: { searchParams: TSearchPa
   if (searchParams.type === 'notes') {
     return (
       <NormalFeed
-        subRequests={[{ urls: SEARCHABLE_RELAY_URLS, filter: { search: searchParams.search } }]}
+        feedId={SPECIAL_FEED_ID.SEARCH}
+        subRequests={[{ urls: getSearchRelayUrls(), filter: { search: searchParams.search } }]}
         showRelayCloseReason
       />
     )
@@ -27,7 +29,17 @@ export default function SearchResult({ searchParams }: { searchParams: TSearchPa
   if (searchParams.type === 'hashtag') {
     return (
       <NormalFeed
-        subRequests={[{ urls: BIG_RELAY_URLS, filter: { '#t': [searchParams.search] } }]}
+        feedId={SPECIAL_FEED_ID.HASHTAG}
+        subRequests={[{ urls: getDefaultRelayUrls(), filter: { '#t': [searchParams.search] } }]}
+        showRelayCloseReason
+      />
+    )
+  }
+  if (searchParams.type === 'nak') {
+    return (
+      <NormalFeed
+        feedId={SPECIAL_FEED_ID.NAK}
+        subRequests={[searchParams.request]}
         showRelayCloseReason
       />
     )

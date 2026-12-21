@@ -1,58 +1,202 @@
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle
-} from '@/components/ui/sheet'
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from '@/components/ui/alert-dialog'
+import { DialogDescription, DialogHeader } from '@/components/ui/dialog'
+import { Modal, ModalContent } from '@/components/ui/modal'
+import { toNewArticle, toNote } from '@/lib/link'
+import { cn } from '@/lib/utils'
+import { useSecondaryPage } from '@/PageManager'
+import { useDraftBox } from '@/providers/DraftBoxProvider'
+import { useNostr } from '@/providers/NostrProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
+import postDraftService from '@/services/post-draft.service'
 import postEditor from '@/services/post-editor.service'
+import { TPostDraftUnsigned } from '@/types/post-draft'
 import { Event } from 'nostr-tools'
-import { Dispatch, useMemo } from 'react'
-import PostContent from './PostContent'
+import { Dispatch, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import DraftsButton from './DraftsButton'
+import PostContent, { TPostContentHandle } from './PostContent'
 import Title from './Title'
 
 export default function PostEditor({
   defaultContent = '',
-  parentEvent,
+  parentStuff,
   open,
   setOpen,
-  openFrom
+  openFrom,
+  highlightedText,
+  initialDraft
 }: {
   defaultContent?: string
-  parentEvent?: Event
+  parentStuff?: Event | string
   open: boolean
   setOpen: Dispatch<boolean>
   openFrom?: string[]
+  highlightedText?: string
+  initialDraft?: TPostDraftUnsigned
 }) {
+  const { t } = useTranslation()
   const { isSmallScreen } = useScreenSize()
+  const { pubkey } = useNostr()
+  const { openDraftBox, startEditingDraft } = useDraftBox()
+  const { push } = useSecondaryPage()
+  const contentRef = useRef<TPostContentHandle>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  // When this editor is opened straight from the drafts box, the drafts drawer's
+  // closing transition can fire a spurious outside-dismiss on the freshly-mounted
+  // editor. Ignore close events in the first moments after mount.
+  const mountedAtRef = useRef(Date.now())
+
+  // When opening a reply/quote composer, resume an existing draft for the same
+  // parent if one exists (unless an explicit draft was passed in).
+  const resolvedInitialDraft = useMemo(() => {
+    if (initialDraft) return initialDraft
+    // Highlight composers share the source event as their parent; don't resume an
+    // unrelated reply draft for that same event.
+    if (!open || !pubkey || !parentStuff || highlightedText) return undefined
+    return postDraftService.findDraftForParent(pubkey, parentStuff)
+  }, [initialDraft, open, pubkey, parentStuff, highlightedText])
+  const effectiveHighlightedText = highlightedText ?? resolvedInitialDraft?.highlightedText
+  // What to run once the "save as draft?" question is resolved. Receives the
+  // saved draft id when the user chose to save (undefined on discard).
+  const pendingProceedRef = useRef<((savedId?: string) => void) | null>(null)
+
+  const closeWithoutConfirm = () => {
+    setOpen(false)
+  }
+
+  // Shared "save as draft?" gate used both when closing the editor and when
+  // jumping to the drafts box. Brand-new unsaved content prompts the user; an
+  // already-persisted draft just saves silently; empty content proceeds.
+  const runWithSaveGuard = (proceed: (savedId?: string) => void) => {
+    const content = contentRef.current
+    if (content?.isDirty() && !content.hasPersistedDraft()) {
+      pendingProceedRef.current = proceed
+      setConfirmOpen(true)
+      return
+    }
+    if (content?.hasPersistedDraft()) {
+      content.saveDraft().then((saved) => proceed(saved?.id))
+      return
+    }
+    proceed(undefined)
+  }
+
+  const goToDraftBox = (savedId?: string) => {
+    closeWithoutConfirm()
+    openDraftBox('draft', () => {
+      // Return to where we came from: the saved draft if any, else reopen this editor.
+      if (savedId) {
+        const d = postDraftService.get(savedId)
+        if (d && d.status === 'draft') {
+          startEditingDraft(d)
+          return
+        }
+      }
+      setOpen(true)
+    })
+  }
+
+  const openDraftsFromEditor = () => {
+    runWithSaveGuard(goToDraftBox)
+  }
+
+  const navigateToParent = (parentEvent: Event) => {
+    runWithSaveGuard(() => {
+      closeWithoutConfirm()
+      push(toNote(parentEvent))
+    })
+  }
+
+  const navigateToArticleEditor = () => {
+    runWithSaveGuard(() => {
+      closeWithoutConfirm()
+      push(toNewArticle())
+    })
+  }
+
+  const closeEditor = closeWithoutConfirm
+
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
+      setOpen(true)
+      return
+    }
+    // Swallow the spurious outside-dismiss that can fire right after opening from
+    // the drafts box (stacked-dialog focus/outside-click race on mobile).
+    if (Date.now() - mountedAtRef.current < 500) {
+      return
+    }
+    runWithSaveGuard(() => closeWithoutConfirm())
+  }
+
+  const onConfirmSave = async () => {
+    const saved = await contentRef.current?.saveDraft()
+    setConfirmOpen(false)
+    const proceed = pendingProceedRef.current
+    pendingProceedRef.current = null
+    proceed?.(saved?.id)
+  }
+
+  const onConfirmDiscard = () => {
+    setConfirmOpen(false)
+    const proceed = pendingProceedRef.current
+    pendingProceedRef.current = null
+    proceed?.(undefined)
+  }
+
+  const onConfirmCancel = () => {
+    setConfirmOpen(false)
+    pendingProceedRef.current = null
+  }
+
+  const effectiveParentStuff = useMemo<Event | string | undefined>(() => {
+    if (resolvedInitialDraft?.parentEvent) return resolvedInitialDraft.parentEvent
+    if (resolvedInitialDraft?.parentEventCoordinate)
+      return resolvedInitialDraft.parentEventCoordinate
+    return parentStuff
+  }, [resolvedInitialDraft, parentStuff])
 
   const content = useMemo(() => {
     return (
       <PostContent
+        key={resolvedInitialDraft?.id ?? 'new'}
+        ref={contentRef}
         defaultContent={defaultContent}
-        parentEvent={parentEvent}
-        close={() => setOpen(false)}
+        parentStuff={parentStuff}
+        close={closeEditor}
+        requestClose={() => runWithSaveGuard(closeWithoutConfirm)}
+        onOpenDrafts={openDraftsFromEditor}
+        onParentClick={navigateToParent}
         openFrom={openFrom}
+        highlightedText={effectiveHighlightedText}
+        initialDraft={resolvedInitialDraft}
+        onOpenArticle={navigateToArticleEditor}
       />
     )
-  }, [])
+  }, [effectiveHighlightedText, resolvedInitialDraft])
 
-  if (isSmallScreen) {
-    return (
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent
-          className="h-full w-full p-0 border-none"
-          side="bottom"
-          hideClose
+  return (
+    <>
+      {/* Keep the portal and editor in the same tree positions.
+          Only presentation changes when resizing, preserving TipTap history,
+          selection, uploads, poll options and the other local editor state. */}
+      <Modal open={open} onOpenChange={handleOpenChange}>
+        <ModalContent
+          fitVisualViewport
+          className={cn(
+            isSmallScreen ? 'h-dvh max-h-dvh' : 'max-h-[85dvh] max-w-2xl sm:rounded-2xl'
+          )}
+          bodyClassName="overflow-hidden"
+          title={effectiveHighlightedText ? t('Create Highlight') : t('New Note')}
           onEscapeKeyDown={(e) => {
             if (postEditor.isSuggestionPopupOpen) {
               e.preventDefault()
@@ -60,46 +204,46 @@ export default function PostEditor({
             }
           }}
         >
-          <ScrollArea className="px-4 h-full max-h-screen">
-            <div className="space-y-4 px-2 py-6">
-              <SheetHeader>
-                <SheetTitle className="text-start">
-                  <Title parentEvent={parentEvent} />
-                </SheetTitle>
-                <SheetDescription className="hidden" />
-              </SheetHeader>
-              {content}
+          <DialogHeader className={cn('shrink-0 px-6 pt-6 pb-0', isSmallScreen && 'hidden')}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1 text-lg leading-none font-semibold tracking-tight">
+                {effectiveHighlightedText ? (
+                  t('Create Highlight')
+                ) : (
+                  <Title parentStuff={effectiveParentStuff} />
+                )}
+              </div>
+              <DraftsButton onClick={openDraftsFromEditor} />
             </div>
-          </ScrollArea>
-        </SheetContent>
-      </Sheet>
-    )
-  }
+            <DialogDescription className="hidden" />
+          </DialogHeader>
+          {content}
+        </ModalContent>
+      </Modal>
 
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent
-        className="p-0 max-w-2xl"
-        withoutClose
-        onEscapeKeyDown={(e) => {
-          if (postEditor.isSuggestionPopupOpen) {
-            e.preventDefault()
-            postEditor.closeSuggestionPopup()
-          }
-        }}
-      >
-        <ScrollArea className="px-4 h-full max-h-screen">
-          <div className="space-y-4 px-2 py-6">
-            <DialogHeader>
-              <DialogTitle>
-                <Title parentEvent={parentEvent} />
-              </DialogTitle>
-              <DialogDescription className="hidden" />
-            </DialogHeader>
-            {content}
-          </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Save as draft?')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('Your changes will be saved to the drafts box.')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={onConfirmCancel} className="sm:me-auto">
+              {t('Keep editing')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="ghost"
+              onClick={onConfirmDiscard}
+              className="text-destructive hover:text-destructive"
+            >
+              {t('Discard')}
+            </AlertDialogAction>
+            <AlertDialogAction onClick={onConfirmSave}>{t('Save')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

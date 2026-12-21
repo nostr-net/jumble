@@ -1,30 +1,16 @@
 import customEmojiService from '@/services/custom-emoji.service'
 import { emojis, shortcodeToEmoji } from '@tiptap/extension-emoji'
 import { JSONContent } from '@tiptap/react'
-import { nip19 } from 'nostr-tools'
+import { normalizeNostrReferences } from './nostr-references'
 
-export function parseEditorJsonToText(node?: JSONContent) {
-  const text = _parseEditorJsonToText(node).trim()
-  const regex = /(?:^|\s|@)(nostr:)?(nevent|naddr|nprofile|npub)1[a-zA-Z0-9]+/g
+export function parseEditorJsonToText(node?: JSONContent, options?: { trim?: boolean }) {
+  const text = _parseEditorJsonToText(node)
+  const normalized = normalizeNostrReferences(text)
 
-  return text.replace(regex, (match) => {
-    let bech32 = match.trim()
-    const leadingSpace = match.startsWith(' ') ? ' ' : ''
-    if (bech32.startsWith('@nostr:')) {
-      bech32 = bech32.slice(7)
-    } else if (bech32.startsWith('@')) {
-      bech32 = bech32.slice(1)
-    } else if (bech32.startsWith('nostr:')) {
-      bech32 = bech32.slice(6)
-    }
-
-    try {
-      nip19.decode(bech32)
-      return `${leadingSpace}nostr:${bech32}`
-    } catch {
-      return match
-    }
-  })
+  // Trimming the outer whitespace is right when producing the final note body,
+  // but the clipboard serializer reuses this and must preserve a copied
+  // selection's leading/trailing spaces — those callers pass { trim: false }.
+  return options?.trim === false ? normalized : normalized.trim()
 }
 
 function _parseEditorJsonToText(node?: JSONContent): string {
@@ -51,6 +37,8 @@ function _parseEditorJsonToText(node?: JSONContent): string {
       return '\n'
     case 'mention':
       return node.attrs ? `nostr:${node.attrs.id}` : ''
+    case 'nipCdInvocation':
+      return node.attrs?.invocation ?? ''
     case 'emoji':
       return parseEmojiNodeName(node.attrs?.name)
     default:
@@ -60,7 +48,7 @@ function _parseEditorJsonToText(node?: JSONContent): string {
 
 function parseEmojiNodeName(name?: string): string {
   if (!name) return ''
-  if (customEmojiService.isCustomEmojiId(name)) {
+  if (customEmojiService.getEmojiById(name)) {
     return `:${name}:`
   }
   const emoji = shortcodeToEmoji(name, emojis)

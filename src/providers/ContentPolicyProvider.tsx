@@ -1,14 +1,17 @@
-import { MEDIA_AUTO_LOAD_POLICY } from '@/constants'
+import { MEDIA_AUTO_LOAD_POLICY, PROFILE_PICTURE_AUTO_LOAD_POLICY } from '@/constants'
 import storage from '@/services/local-storage.service'
-import { TMediaAutoLoadPolicy } from '@/types'
+import { TMediaAutoLoadPolicy, TProfilePictureAutoLoadPolicy, TNsfwDisplayPolicy } from '@/types'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
 type TContentPolicyContext = {
   autoplay: boolean
   setAutoplay: (autoplay: boolean) => void
 
-  defaultShowNsfw: boolean
-  setDefaultShowNsfw: (showNsfw: boolean) => void
+  videoLoop: boolean
+  setVideoLoop: (videoLoop: boolean) => void
+
+  nsfwDisplayPolicy: TNsfwDisplayPolicy
+  setNsfwDisplayPolicy: (policy: TNsfwDisplayPolicy) => void
 
   hideContentMentioningMutedUsers?: boolean
   setHideContentMentioningMutedUsers?: (hide: boolean) => void
@@ -16,6 +19,13 @@ type TContentPolicyContext = {
   autoLoadMedia: boolean
   mediaAutoLoadPolicy: TMediaAutoLoadPolicy
   setMediaAutoLoadPolicy: (policy: TMediaAutoLoadPolicy) => void
+
+  autoLoadProfilePicture: boolean
+  profilePictureAutoLoadPolicy: TProfilePictureAutoLoadPolicy
+  setProfilePictureAutoLoadPolicy: (policy: TProfilePictureAutoLoadPolicy) => void
+
+  faviconUrlTemplate: string
+  setFaviconUrlTemplate: (template: string) => void
 }
 
 const ContentPolicyContext = createContext<TContentPolicyContext | undefined>(undefined)
@@ -30,11 +40,16 @@ export const useContentPolicy = () => {
 
 export function ContentPolicyProvider({ children }: { children: React.ReactNode }) {
   const [autoplay, setAutoplay] = useState(storage.getAutoplay())
-  const [defaultShowNsfw, setDefaultShowNsfw] = useState(storage.getDefaultShowNsfw())
+  const [videoLoop, setVideoLoop] = useState(storage.getVideoLoop())
+  const [nsfwDisplayPolicy, setNsfwDisplayPolicy] = useState(storage.getNsfwDisplayPolicy())
   const [hideContentMentioningMutedUsers, setHideContentMentioningMutedUsers] = useState(
     storage.getHideContentMentioningMutedUsers()
   )
   const [mediaAutoLoadPolicy, setMediaAutoLoadPolicy] = useState(storage.getMediaAutoLoadPolicy())
+  const [profilePictureAutoLoadPolicy, setProfilePictureAutoLoadPolicy] = useState(
+    storage.getProfilePictureAutoLoadPolicy()
+  )
+  const [faviconUrlTemplate, setFaviconUrlTemplate] = useState(storage.getFaviconUrlTemplate())
   const [connectionType, setConnectionType] = useState((navigator as any).connection?.type)
 
   useEffect(() => {
@@ -63,14 +78,24 @@ export function ContentPolicyProvider({ children }: { children: React.ReactNode 
     return connectionType === 'wifi' || connectionType === 'ethernet'
   }, [mediaAutoLoadPolicy, connectionType])
 
+  const autoLoadProfilePicture = useMemo(
+    () => profilePictureAutoLoadPolicy === PROFILE_PICTURE_AUTO_LOAD_POLICY.ALWAYS,
+    [profilePictureAutoLoadPolicy]
+  )
+
   const updateAutoplay = (autoplay: boolean) => {
     storage.setAutoplay(autoplay)
     setAutoplay(autoplay)
   }
 
-  const updateDefaultShowNsfw = (defaultShowNsfw: boolean) => {
-    storage.setDefaultShowNsfw(defaultShowNsfw)
-    setDefaultShowNsfw(defaultShowNsfw)
+  const updateVideoLoop = (videoLoop: boolean) => {
+    storage.setVideoLoop(videoLoop)
+    setVideoLoop(videoLoop)
+  }
+
+  const updateNsfwDisplayPolicy = (policy: TNsfwDisplayPolicy) => {
+    storage.setNsfwDisplayPolicy(policy)
+    setNsfwDisplayPolicy(policy)
   }
 
   const updateHideContentMentioningMutedUsers = (hide: boolean) => {
@@ -83,18 +108,35 @@ export function ContentPolicyProvider({ children }: { children: React.ReactNode 
     setMediaAutoLoadPolicy(policy)
   }
 
+  const updateProfilePictureAutoLoadPolicy = (policy: TProfilePictureAutoLoadPolicy) => {
+    storage.setProfilePictureAutoLoadPolicy(policy)
+    setProfilePictureAutoLoadPolicy(policy)
+  }
+
+  const updateFaviconUrlTemplate = (template: string) => {
+    storage.setFaviconUrlTemplate(template)
+    setFaviconUrlTemplate(template)
+  }
+
   return (
     <ContentPolicyContext.Provider
       value={{
         autoplay,
         setAutoplay: updateAutoplay,
-        defaultShowNsfw,
-        setDefaultShowNsfw: updateDefaultShowNsfw,
+        videoLoop,
+        setVideoLoop: updateVideoLoop,
+        nsfwDisplayPolicy,
+        setNsfwDisplayPolicy: updateNsfwDisplayPolicy,
         hideContentMentioningMutedUsers,
         setHideContentMentioningMutedUsers: updateHideContentMentioningMutedUsers,
         autoLoadMedia,
         mediaAutoLoadPolicy,
-        setMediaAutoLoadPolicy: updateMediaAutoLoadPolicy
+        setMediaAutoLoadPolicy: updateMediaAutoLoadPolicy,
+        autoLoadProfilePicture,
+        profilePictureAutoLoadPolicy,
+        setProfilePictureAutoLoadPolicy: updateProfilePictureAutoLoadPolicy,
+        faviconUrlTemplate,
+        setFaviconUrlTemplate: updateFaviconUrlTemplate
       }}
     >
       {children}

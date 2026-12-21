@@ -7,21 +7,13 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@/components/ui/dialog'
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger
-} from '@/components/ui/drawer'
-import { BIG_RELAY_URLS } from '@/constants'
+import { buildATag } from '@/lib/draft-event'
 import { getReplaceableEventIdentifier } from '@/lib/event'
+import { getDefaultRelayUrls } from '@/lib/relay'
 import { tagNameEquals } from '@/lib/tag'
 import { isWebsocketUrl, simplifyUrl } from '@/lib/url'
 import { useFavoriteRelays } from '@/providers/FavoriteRelaysProvider'
 import { useNostr } from '@/providers/NostrProvider'
-import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import client from '@/services/client.service'
 import { TRelaySet } from '@/types'
 import { CloudDownload } from 'lucide-react'
@@ -29,18 +21,17 @@ import { Event, kinds } from 'nostr-tools'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import RelaySetCard from '../RelaySetCard'
-import { buildATag } from '@/lib/draft-event'
 
 export default function PullRelaySetsButton() {
   const { t } = useTranslation()
   const { pubkey } = useNostr()
-  const { isSmallScreen } = useScreenSize()
+
   const [open, setOpen] = useState(false)
 
   const trigger = (
     <Button
       variant="link"
-      className="text-muted-foreground hover:no-underline hover:text-foreground p-0 h-fit"
+      className="text-muted-foreground hover:text-foreground h-fit p-0 hover:no-underline"
       disabled={!pubkey}
     >
       <CloudDownload />
@@ -48,27 +39,10 @@ export default function PullRelaySetsButton() {
     </Button>
   )
 
-  if (isSmallScreen) {
-    return (
-      <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent className="max-h-[90vh]">
-          <div className="flex flex-col p-4 gap-4 overflow-auto">
-            <DrawerHeader>
-              <DrawerTitle>{t('Select the relay sets you want to pull')}</DrawerTitle>
-              <DrawerDescription className="hidden" />
-            </DrawerHeader>
-            <RemoteRelaySets close={() => setOpen(false)} />
-          </div>
-        </DrawerContent>
-      </Drawer>
-    )
-  }
-
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-auto">
+      <DialogContent className="max-h-[90vh]" bodyClassName="overflow-auto">
         <DialogHeader>
           <DialogTitle>{t('Select the relay sets you want to pull')}</DialogTitle>
           <DialogDescription className="hidden" />
@@ -94,7 +68,7 @@ function RemoteRelaySets({ close }: { close?: () => void }) {
     const init = async () => {
       setInitialed(false)
       const events = await client.fetchEvents(
-        (relayList?.write ?? []).concat(BIG_RELAY_URLS).slice(0, 4),
+        (relayList?.write ?? []).concat(getDefaultRelayUrls()).slice(0, 4),
         {
           kinds: [kinds.Relaysets],
           authors: [pubkey],
@@ -133,9 +107,9 @@ function RemoteRelaySets({ close }: { close?: () => void }) {
   }, [pubkey])
 
   if (!pubkey) return null
-  if (!initialed) return <div className="text-center text-muted-foreground">{t('loading...')}</div>
+  if (!initialed) return <div className="text-muted-foreground text-center">{t('loading...')}</div>
   if (!relaySets.length) {
-    return <div className="text-center text-muted-foreground">{t('No relay sets found')}</div>
+    return <div className="text-muted-foreground text-center">{t('No relay sets found')}</div>
   }
 
   return (

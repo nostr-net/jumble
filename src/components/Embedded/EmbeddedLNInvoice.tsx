@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { formatAmount, getAmountFromInvoice } from '@/lib/lightning'
+import { formatAmount, getInvoiceDetails } from '@/lib/lightning'
 import { cn } from '@/lib/utils'
 import { useNostr } from '@/providers/NostrProvider'
 import lightning from '@/services/lightning.service'
@@ -13,8 +13,8 @@ export function EmbeddedLNInvoice({ invoice, className }: { invoice: string; cla
   const { checkLogin, pubkey } = useNostr()
   const [paying, setPaying] = useState(false)
 
-  const amount = useMemo(() => {
-    return getAmountFromInvoice(invoice)
+  const { amount, description } = useMemo(() => {
+    return getInvoiceDetails(invoice)
   }, [invoice])
 
   const handlePay = async () => {
@@ -42,18 +42,22 @@ export function EmbeddedLNInvoice({ invoice, className }: { invoice: string; cla
 
   return (
     <div
-      className={cn('p-3 border rounded-lg cursor-default flex flex-col gap-3 max-w-sm', className)}
+      className={cn('flex max-w-sm cursor-default flex-col gap-3 rounded-lg border p-3', className)}
+      data-clickable-card
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center gap-2">
-        <Zap className="w-5 h-5 text-yellow-400" />
-        <div className="font-semibold text-sm">{t('Lightning Invoice')}</div>
+        <Zap className="h-5 w-5 text-yellow-400" />
+        <div className="text-sm font-semibold">{t('Lightning Invoice')}</div>
       </div>
+      {description && (
+        <div className="wrap-break-word text-sm text-muted-foreground">{description}</div>
+      )}
       <div className="text-lg font-bold">
         {formatAmount(amount)} {t('sats')}
       </div>
       <Button onClick={handlePayClick}>
-        {paying && <Loader className="w-4 h-4 animate-spin" />}
+        {paying && <Loader className="h-4 w-4 animate-spin" />}
         {t('Pay')}
       </Button>
     </div>

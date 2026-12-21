@@ -2,35 +2,53 @@ import NormalFeed from '@/components/NormalFeed'
 import { checkAlgoRelay } from '@/lib/relay'
 import { useFeed } from '@/providers/FeedProvider'
 import relayInfoService from '@/services/relay-info.service'
-import { useEffect, useState } from 'react'
+import type { TRelayInfo } from '@/types'
+import { useEffect, useMemo, useState } from 'react'
 
 export default function RelaysFeed() {
-  const { feedInfo, relayUrls } = useFeed()
-  const [isReady, setIsReady] = useState(false)
-  const [areAlgoRelays, setAreAlgoRelays] = useState(false)
+  const { relayUrls, feedInfo } = useFeed()
+  const [relayMode, setRelayMode] = useState<{
+    urls: string[]
+    areAlgoRelays: boolean
+  }>()
+  const feedId = useMemo(() => {
+    if (feedInfo?.feedType === 'relay' && feedInfo.id) {
+      return `relay-${feedInfo.id}`
+    } else if (feedInfo?.feedType === 'relays' && feedInfo.id) {
+      return `relays-${feedInfo.id}`
+    }
+    return 'relays-default'
+  }, [feedInfo])
 
   useEffect(() => {
-    const init = async () => {
-      const relayInfos = await relayInfoService.getRelayInfos(relayUrls)
-      setAreAlgoRelays(relayInfos.every((relayInfo) => checkAlgoRelay(relayInfo)))
-      setIsReady(true)
+    let pending = relayUrls.length
+    const onRelayInfo = (relayInfo?: TRelayInfo) => {
+      if (pending === 0) return
+      const isAlgoRelay = checkAlgoRelay(relayInfo)
+      pending--
+      // One non-algorithmic relay determines the mode for the whole feed.
+      if (!isAlgoRelay || pending === 0) {
+        pending = 0
+        setRelayMode({ urls: relayUrls, areAlgoRelays: isAlgoRelay })
+      }
     }
-    init()
+    for (const url of relayUrls) {
+      void relayInfoService.getRelayInfo(url).then(onRelayInfo, () => onRelayInfo())
+    }
+    return () => {
+      pending = 0
+    }
   }, [relayUrls])
 
-  if (!isReady) {
-    return null
-  }
-
-  if (feedInfo.feedType !== 'relay' && feedInfo.feedType !== 'relays') {
+  if (relayUrls.length && relayMode?.urls !== relayUrls) {
     return null
   }
 
   return (
     <NormalFeed
+      feedId={feedId}
       subRequests={[{ urls: relayUrls, filter: {} }]}
-      areAlgoRelays={areAlgoRelays}
-      isMainFeed
+      areAlgoRelays={relayUrls.length === 0 || !!relayMode?.areAlgoRelays}
       showRelayCloseReason
     />
   )

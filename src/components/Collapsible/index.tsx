@@ -9,11 +9,14 @@ export default function Collapsible({
   className,
   threshold = 1000,
   collapsedHeight = 600,
+  showLessButton = false,
   ...props
 }: {
   alwaysExpand?: boolean
   threshold?: number
   collapsedHeight?: number
+  /** Show a button to re-collapse after expanding. */
+  showLessButton?: boolean
 } & React.HTMLProps<HTMLDivElement>) {
   const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -48,7 +51,15 @@ export default function Collapsible({
 
   return (
     <div
-      className={cn('relative text-left overflow-hidden', className)}
+      className={cn(
+        'relative text-start',
+        // When always expanded, no collapsing happens, so there is nothing to
+        // clip. Keeping overflow-hidden would cut off children that
+        // intentionally bleed into the card padding (e.g. full-width
+        // dividers in FavoriteRelays).
+        alwaysExpand ? 'overflow-visible' : 'overflow-hidden',
+        className
+      )}
       ref={containerRef}
       {...props}
       style={{
@@ -57,18 +68,29 @@ export default function Collapsible({
     >
       {children}
       {shouldCollapse && !expanded && (
-        <div className="absolute bottom-0 h-40 w-full bg-gradient-to-b from-transparent to-background/90 flex items-end justify-center pb-4">
-          <div className="bg-background rounded-md">
-            <Button
-              className="bg-foreground hover:bg-foreground/80"
-              onClick={(e) => {
-                e.stopPropagation()
-                setExpanded(!expanded)
-              }}
-            >
-              {t('Show more')}
-            </Button>
-          </div>
+        <div className="absolute bottom-0 z-10 flex h-40 w-full items-end justify-center bg-linear-to-b from-transparent to-background/90 pb-4">
+          <Button
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation()
+              setExpanded(true)
+            }}
+          >
+            {t('Show more')}
+          </Button>
+        </div>
+      )}
+      {shouldCollapse && expanded && showLessButton && (
+        <div className="mt-2 flex justify-center">
+          <Button
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation()
+              setExpanded(false)
+            }}
+          >
+            {t('Show less')}
+          </Button>
         </div>
       )}
     </div>

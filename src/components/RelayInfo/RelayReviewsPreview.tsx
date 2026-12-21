@@ -7,11 +7,13 @@ import {
   CarouselNext,
   CarouselPrevious
 } from '@/components/ui/carousel'
-import { BIG_RELAY_URLS, ExtendedKind } from '@/constants'
+import { ExtendedKind } from '@/constants'
 import { compareEvents } from '@/lib/event'
 import { getStarsFromRelayReviewEvent } from '@/lib/event-metadata'
 import { toRelayReviews } from '@/lib/link'
-import { cn, isTouchDevice } from '@/lib/utils'
+import { getDefaultRelayUrls } from '@/lib/relay'
+import { canHover } from '@/lib/device'
+import { cn } from '@/lib/utils'
 import { useMuteList } from '@/providers/MuteListProvider'
 import { useNostr } from '@/providers/NostrProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
@@ -29,7 +31,7 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
   const { t } = useTranslation()
   const { push } = useSecondaryPage()
   const { pubkey, checkLogin } = useNostr()
-  const { hideUntrustedNotes, isUserTrusted } = useUserTrust()
+  const { isSpammer } = useUserTrust()
   const { mutePubkeySet } = useMuteList()
   const [showEditor, setShowEditor] = useState(false)
   const [myReview, setMyReview] = useState<NostrEvent | null>(null)
@@ -60,7 +62,7 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
       if (pubkey) {
         filters.push({ kinds: [ExtendedKind.RELAY_REVIEW], authors: [pubkey], '#d': [relayUrl] })
       }
-      const events = await client.fetchEvents([relayUrl, ...BIG_RELAY_URLS], filters, {
+      const events = await client.fetchEvents([relayUrl, ...getDefaultRelayUrls()], filters, {
         cache: true
       })
 
@@ -69,12 +71,9 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
       let myReview: NostrEvent | null = null
 
       events.sort((a, b) => compareEvents(b, a))
+
       for (const evt of events) {
-        if (
-          mutePubkeySet.has(evt.pubkey) ||
-          pubkeySet.has(evt.pubkey) ||
-          (hideUntrustedNotes && !isUserTrusted(evt.pubkey))
-        ) {
+        if (mutePubkeySet.has(evt.pubkey) || pubkeySet.has(evt.pubkey)) {
           continue
         }
         const stars = getStarsFromRelayReviewEvent(evt)
@@ -90,12 +89,23 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
         }
       }
 
+      const filteredReviews = (
+        await Promise.all(
+          reviews.map(async (evt) => {
+            if (await isSpammer(evt.pubkey)) {
+              return null
+            }
+            return evt
+          })
+        )
+      ).filter(Boolean) as NostrEvent[]
+
       setMyReview(myReview)
-      setReviews(reviews)
+      setReviews(filteredReviews)
       setInitialized(true)
     }
     init()
-  }, [relayUrl, pubkey, mutePubkeySet, hideUntrustedNotes, isUserTrusted])
+  }, [relayUrl, pubkey, mutePubkeySet])
 
   const handleReviewed = (evt: NostrEvent) => {
     setMyReview(evt)
@@ -104,7 +114,7 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
 
   return (
     <div className="space-y-4">
-      <div className="px-4 flex items-center justify-between">
+      <div className="flex items-center justify-between px-4">
         <div>
           <div className="flex items-center gap-2">
             <div className="text-lg font-semibold">{stars}</div>
@@ -113,7 +123,7 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
           <div
             className={cn(
               'text-sm text-muted-foreground',
-              count > 0 && 'underline cursor-pointer hover:text-foreground'
+              count > 0 && 'cursor-pointer underline hover:text-foreground'
             )}
             onClick={() => {
               if (count > 0) {
@@ -136,7 +146,7 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
       {myReview || reviews.length > 0 ? (
         <ReviewCarousel relayUrl={relayUrl} myReview={myReview} reviews={reviews} />
       ) : !showEditor ? (
-        <div className="flex items-center justify-center text-sm text-muted-foreground p-4">
+        <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
           {initialized ? t('No reviews yet. Be the first to write one!') : t('Loading...')}
         </div>
       ) : null}
@@ -155,7 +165,7 @@ function ReviewCarousel({
 }) {
   const { t } = useTranslation()
   const { push } = useSecondaryPage()
-  const showPreviousAndNext = useMemo(() => !isTouchDevice(), [])
+  const showPreviousAndNext = useMemo(() => canHover(), [])
 
   return (
     <Carousel
@@ -164,7 +174,7 @@ function ReviewCarousel({
       }}
       plugins={[WheelGesturesPlugin()]}
     >
-      <CarouselContent className="ml-4 mr-2">
+      <CarouselContent className="ms-4 me-2">
         {myReview && (
           <Item key={myReview.id}>
             <RelayReviewCard event={myReview} className="border-primary/60 bg-primary/5" />
@@ -178,7 +188,7 @@ function ReviewCarousel({
         {reviews.length > 10 && (
           <Item>
             <div
-              className="border rounded-lg bg-muted/20 p-3 flex items-center justify-center h-full hover:bg-muted cursor-pointer"
+              className="flex h-full cursor-pointer items-center justify-center rounded-lg border bg-muted/20 p-3 hover:bg-muted"
               onClick={() => push(toRelayReviews(relayUrl))}
             >
               <div className="text-sm text-muted-foreground">{t('View more reviews')}</div>
@@ -198,7 +208,7 @@ function Item({ children }: { children: React.ReactNode }) {
   return (
     <CarouselItem
       className={cn(
-        'basis-11/12 pl-0 pr-2',
+        'basis-11/12 ps-0 pe-2',
         enableSingleColumnLayout ? 'md:basis-5/12 lg:basis-7/12' : 'lg:basis-2/3 2xl:basis-5/12'
       )}
     >
