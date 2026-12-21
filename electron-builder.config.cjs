@@ -1,3 +1,5 @@
+const { execFileSync } = require('node:child_process')
+
 require('dotenv').config({ path: 'electron-builder.env' })
 
 const hasAppleNotarizeCreds = !!process.env.APPLE_ID
@@ -25,6 +27,12 @@ module.exports = {
     'node_modules/ws/**/*'
   ],
   asar: true,
+  // The Electron zip unpacks with group/other-writable modes, which deb/rpm would install as-is.
+  afterPack: ({ appOutDir, electronPlatformName }) => {
+    if (electronPlatformName === 'linux') {
+      execFileSync('chmod', ['-R', 'go-w', appOutDir])
+    }
+  },
   mac: {
     category: 'public.app-category.social-networking',
     hardenedRuntime: true,
@@ -54,5 +62,10 @@ module.exports = {
     category: 'Network',
     artifactName: 'Jumble-linux-${arch}.${ext}',
     icon: 'public/pwa-512x512.png'
+  },
+  rpm: {
+    // Shared Electron binaries have identical build-ids across apps; the /usr/lib/.build-id
+    // links would make this package conflict with other Electron RPMs.
+    fpm: ['--rpm-rpmbuild-define', '_build_id_links none']
   }
 }

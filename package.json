@@ -33,6 +33,7 @@
     "electron:build:linux": "npm run electron:build -- --linux --x64 --arm64",
     "electron:build:linux:x64": "npm run electron:build -- --linux AppImage deb --x64",
     "electron:build:linux:arm64": "npm run electron:build -- --linux AppImage deb --arm64",
+    "electron:build:linux:rpm": "npm run electron:build -- --linux rpm --x64",
     "electron:preview": "cross-env ELECTRON=true vite build --config vite.electron.config.ts && electron .",
     "flatpak:generate-sources": "cd flatpak && flatpak-node-generator --node-sdk-extension org.freedesktop.Sdk.Extension.node24//25.08 npm ../package-lock.json",
     "flatpak:build": "npm run flatpak:generate-sources && flatpak-builder --force-clean --user --install-deps-from=flathub --repo=flatpak/repo flatpak/build-dir flatpak/com.codytseng.jumble.yml",
