@@ -1,9 +1,9 @@
 import { ExtendedKind } from '@/constants'
 import { getEventAuthorPubkey, getEventFeedTimestamp, getParentStuff } from '@/lib/event'
 import { generateBech32IdFromATag, generateBech32IdFromETag, tagNameEquals } from '@/lib/tag'
-import { useScreenSize } from '@/providers/ScreenSizeProvider'
+import { useNarrowLayout } from '@/providers/ColumnLayoutProvider'
 import { Event, kinds } from 'nostr-tools'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import ClientTag from '../ClientTag'
 import FollowingBadge from '../FollowingBadge'
@@ -21,7 +21,7 @@ import TrustScoreBadge from '../TrustScoreBadge'
 import UserAvatar from '../UserAvatar'
 import Username from '../Username'
 
-export default function Note({
+function Note({
   event,
   originalNoteId,
   size = 'normal',
@@ -41,7 +41,7 @@ export default function Note({
   opPubkey?: string
 }) {
   const { t } = useTranslation()
-  const { isSmallScreen } = useScreenSize()
+  const isSmallScreen = useNarrowLayout()
   const { parentEventId, parentExternalContent } = useMemo(() => {
     return getParentStuff(event)
   }, [event])
@@ -118,3 +118,5 @@ export default function Note({
     </div>
   )
 }
+
+export default memo(Note)

@@ -6,7 +6,7 @@ import SecondaryPageLayout from '@/layouts/SecondaryPageLayout'
 import { toProfileList } from '@/lib/link'
 import { fetchPubkeysFromDomain, getWellKnownNip05Url } from '@/lib/nip05'
 import { getDefaultRelayUrls, getSearchRelayUrls } from '@/lib/relay'
-import { useSecondaryPage } from '@/PageManager'
+import { useSecondaryPage, useSecondaryPageLocation } from '@/PageManager'
 import { useNostr } from '@/providers/NostrProvider'
 import { useDeletedEvent } from '@/providers/DeletedEventProvider'
 import client from '@/services/client.service'
@@ -43,9 +43,11 @@ const NoteListPage = forwardRef(({ index }: { index?: number }, ref) => {
     [snapshotEvents, isEventDeleted]
   )
 
+  const { search: locationSearch } = useSecondaryPageLocation()
+
   useEffect(() => {
     const init = async () => {
-      const searchParams = new URLSearchParams(window.location.search)
+      const searchParams = new URLSearchParams(locationSearch)
       const snapshotId = searchParams.get('feed-topic')
       if (snapshotId) {
         const snapshot = feedTopicService.getSnapshot(snapshotId)
@@ -112,7 +114,7 @@ const NoteListPage = forwardRef(({ index }: { index?: number }, ref) => {
       }
     }
     init()
-  }, [])
+  }, [locationSearch])
 
   let content: React.ReactNode = null
   if (data?.type === 'feed-topic') {

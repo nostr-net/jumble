@@ -4,6 +4,7 @@ import RelayActivityList from '@/components/RelayObservations/RelayActivityList'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { IS_COMMUNITY_MODE } from '@/constants'
 import SecondaryPageLayout from '@/layouts/SecondaryPageLayout'
+import { useSecondaryPageLocation } from '@/PageManager'
 import { forwardRef, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -11,8 +12,10 @@ const RelaySettingsPage = forwardRef(({ index }: { index?: number }, ref) => {
   const { t } = useTranslation()
   const [tabValue, setTabValue] = useState('favorite-relays')
 
+  const { hash } = useSecondaryPageLocation()
+
   useEffect(() => {
-    switch (window.location.hash) {
+    switch (hash) {
       case '#mailbox':
         setTabValue('mailbox')
         break
@@ -20,7 +23,7 @@ const RelaySettingsPage = forwardRef(({ index }: { index?: number }, ref) => {
         setTabValue('favorite-relays')
         break
     }
-  }, [])
+  }, [hash])
 
   if (IS_COMMUNITY_MODE) {
     return (

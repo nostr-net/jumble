@@ -10,6 +10,51 @@ export function isRepostEvent(event?: Event | null): boolean {
   return event.kind === kinds.Repost || event.kind === kinds.GenericRepost
 }
 
+async function resolveRepostTarget(event: Event): Promise<Event | null> {
+  let eventFromContent: Event | null = null
+  if (event.content) {
+    try {
+      eventFromContent = JSON.parse(event.content) as Event
+    } catch {
+      eventFromContent = null
+    }
+  }
+  if (eventFromContent && verifyEvent(eventFromContent)) {
+    if (isRepostEvent(eventFromContent)) return null
+    if (
+      eventFromContent.kind === kinds.Zap &&
+      !(await lightning.validateZapReceipt(eventFromContent))
+    ) {
+      return null
+    }
+    client.addEventToCache(eventFromContent)
+    const targetId = eventFromContent.id
+    if (client.getSeenEventRelays(targetId).length === 0) {
+      client.getSeenEventRelays(event.id).forEach((relay) => {
+        client.trackEventSeenOn(targetId, relay)
+      })
+    }
+    return eventFromContent
+  }
+
+  let targetEventId: string | undefined
+  const aTag = event.tags.find(tagNameEquals('a'))
+  if (aTag) {
+    targetEventId = generateBech32IdFromATag(aTag)
+  } else {
+    const eTag = event.tags.find(tagNameEquals('e'))
+    if (eTag) {
+      targetEventId = generateBech32IdFromETag(eTag)
+    }
+  }
+  if (!targetEventId) return null
+
+  const fetched = await client.fetchEvent(targetEventId)
+  if (!fetched || isRepostEvent(fetched)) return null
+  if (fetched.kind === kinds.Zap && !(await lightning.validateZapReceipt(fetched))) return null
+  return fetched
+}
+
 /**
  * Resolves the target event of a kind 6 / 16 (generic) repost.
  *
@@ -20,82 +65,36 @@ export function isRepostEvent(event?: Event | null): boolean {
  * Callers should guard with `isRepostEvent` before consuming the result.
  */
 export function useRepostTarget(event?: Event | null) {
-  const [targetEvent, setTargetEvent] = useState<Event | null>(null)
-  const [isResolving, setIsResolving] = useState<boolean>(() => isRepostEvent(event))
+  // Tied to the repost it belongs to, so a render before the effect below runs
+  // reports "resolving" instead of an unresolved target.
+  const [resolved, setResolved] = useState<{ repost: Event; target: Event | null } | null>(null)
 
   useEffect(() => {
     if (!event || !isRepostEvent(event)) {
-      setTargetEvent(null)
-      setIsResolving(false)
+      setResolved(null)
       return
     }
 
     let cancelled = false
-    setIsResolving(true)
-    setTargetEvent(null)
-
-    const run = async () => {
-      let eventFromContent: Event | null = null
-      if (event.content) {
-        try {
-          eventFromContent = JSON.parse(event.content) as Event
-        } catch {
-          eventFromContent = null
-        }
-      }
-      if (eventFromContent && verifyEvent(eventFromContent)) {
-        if (isRepostEvent(eventFromContent)) {
-          return
-        }
-        if (
-          eventFromContent.kind === kinds.Zap &&
-          !(await lightning.validateZapReceipt(eventFromContent))
-        ) {
-          return
-        }
-        client.addEventToCache(eventFromContent)
-        const targetSeenOn = client.getSeenEventRelays(eventFromContent.id)
-        if (targetSeenOn.length === 0) {
-          const seenOn = client.getSeenEventRelays(event.id)
-          seenOn.forEach((relay) => {
-            client.trackEventSeenOn(eventFromContent!.id, relay)
-          })
-        }
+    resolveRepostTarget(event)
+      .catch((error) => {
+        console.error('Failed to resolve repost target:', error)
+        return null
+      })
+      .then((target) => {
         if (cancelled) return
-        setTargetEvent(eventFromContent)
-        threadService.addRepliesToThread([eventFromContent])
-        return
-      }
-
-      let targetEventId: string | undefined
-      const aTag = event.tags.find(tagNameEquals('a'))
-      if (aTag) {
-        targetEventId = generateBech32IdFromATag(aTag)
-      } else {
-        const eTag = event.tags.find(tagNameEquals('e'))
-        if (eTag) {
-          targetEventId = generateBech32IdFromETag(eTag)
-        }
-      }
-      if (!targetEventId) return
-
-      const fetched = await client.fetchEvent(targetEventId)
-      if (cancelled) return
-      if (fetched && !isRepostEvent(fetched)) {
-        if (fetched.kind === kinds.Zap && !(await lightning.validateZapReceipt(fetched))) return
-        setTargetEvent(fetched)
-        threadService.addRepliesToThread([fetched])
-      }
-    }
-
-    run().finally(() => {
-      if (!cancelled) setIsResolving(false)
-    })
+        setResolved({ repost: event, target })
+        if (target) threadService.addRepliesToThread([target])
+      })
 
     return () => {
       cancelled = true
     }
   }, [event])
 
-  return { targetEvent, isResolving }
+  const isResolved = !!event && resolved?.repost === event
+  return {
+    targetEvent: isResolved ? resolved.target : null,
+    isResolving: isRepostEvent(event) && !isResolved
+  }
 }

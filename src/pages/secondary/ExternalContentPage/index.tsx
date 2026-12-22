@@ -3,6 +3,7 @@ import ExternalContentInteractions from '@/components/ExternalContentInteraction
 import StuffStats from '@/components/StuffStats'
 import { Separator } from '@/components/ui/separator'
 import SecondaryPageLayout from '@/layouts/SecondaryPageLayout'
+import { useSecondaryPageLocation } from '@/PageManager'
 import { forwardRef, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import NotFoundPage from '../NotFoundPage'
@@ -10,14 +11,15 @@ import NotFoundPage from '../NotFoundPage'
 const ExternalContentPage = forwardRef(({ index }: { index?: number }, ref) => {
   const { t } = useTranslation()
   const [id, setId] = useState<string | undefined>()
+  const { search } = useSecondaryPageLocation()
 
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search)
+    const searchParams = new URLSearchParams(search)
     const id = searchParams.get('id')
     if (id) {
       setId(id)
     }
-  }, [])
+  }, [search])
 
   if (!id) return <NotFoundPage index={index} />
 

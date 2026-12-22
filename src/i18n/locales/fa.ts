@@ -1338,6 +1338,15 @@ export default {
     'Could not update saved commands': 'به\u200cروزرسانی فرمان\u200cهای ذخیره\u200cشده ممکن نبود',
     'Computing proof of work may take a long time.': 'محاسبه اثبات کار ممکن است زمان زیادی ببرد.',
     'Copy magnet link': 'کپی لینک مگنت',
-    '{{count}} files': '{{count}} فایل'
+    '{{count}} files': '{{count}} فایل',
+    Hashtags: 'هشتگ‌ها',
+    'Enter hashtag...': 'هشتگ را وارد کنید...',
+    Deck: 'چند ستونی',
+    'Add column': 'افزودن ستون',
+    'Remove column': 'حذف ستون',
+    Decks: 'مجموعه‌های ستون',
+    'New deck': 'مجموعه ستون جدید',
+    'Enter deck name': 'نام مجموعه ستون را وارد کنید',
+    'Delete deck "{{name}}"?': 'مجموعه ستون "{{name}}" حذف شود؟'
   }
 }

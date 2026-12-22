@@ -1,7 +1,9 @@
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
+import { useNarrowLayout } from '@/providers/ColumnLayoutProvider'
 import { useDeepBrowsing } from '@/providers/DeepBrowsingProvider'
+import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { SlidersHorizontal } from 'lucide-react'
 import {
   Children,
@@ -39,6 +41,10 @@ export default function Tabs({
 }) {
   const { t, i18n } = useTranslation()
   const { deepBrowsing } = useDeepBrowsing()
+  const { isSmallScreen } = useScreenSize()
+  // Deck columns are driven by a mouse, where overflowing tabs are awkward to
+  // reach; phones keep the roomier swipeable bar.
+  const compact = useNarrowLayout() && !isSmallScreen
   const dir = i18n.dir()
   const tabRefs = useRef<(HTMLDivElement | null)[]>([])
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -60,7 +66,7 @@ export default function Tabs({
     if (activeIndex >= 0 && tabRefs.current[activeIndex]) {
       const activeTab = tabRefs.current[activeIndex]
       const { offsetWidth, offsetLeft } = activeTab
-      const padding = 24 // 12px padding on each side
+      const padding = parseFloat(getComputedStyle(activeTab).paddingInlineStart) * 2
       setIndicatorStyle({
         width: offsetWidth - padding,
         left: offsetLeft + padding / 2
@@ -78,30 +84,35 @@ export default function Tabs({
     }
   }, [tabs, value, dir])
 
+  const revealActiveTab = () => {
+    const activeTab = tabRefs.current[tabs.findIndex((tab) => tab.value === value)]
+    const viewport = activeTab?.closest('[data-radix-scroll-area-viewport]')
+    if (!activeTab || !viewport) return
+    const tabBounds = activeTab.getBoundingClientRect()
+    const viewportBounds = viewport.getBoundingClientRect()
+    // Physical coordinates work for both LTR and RTL scroll directions.
+    const delta =
+      tabBounds.left < viewportBounds.left
+        ? tabBounds.left - viewportBounds.left
+        : tabBounds.right > viewportBounds.right
+          ? tabBounds.right - viewportBounds.right
+          : 0
+    if (delta) viewport.scrollBy({ left: delta })
+  }
+
   useEffect(() => {
-    const animationId = requestAnimationFrame(() => {
-      const activeTab = tabRefs.current[tabs.findIndex((tab) => tab.value === value)]
-      const viewport = activeTab?.closest('[data-radix-scroll-area-viewport]')
-      if (!activeTab || !viewport) return
-      const tabBounds = activeTab.getBoundingClientRect()
-      const viewportBounds = viewport.getBoundingClientRect()
-      // Physical coordinates work for both LTR and RTL scroll directions.
-      const delta =
-        tabBounds.left < viewportBounds.left
-          ? tabBounds.left - viewportBounds.left
-          : tabBounds.right > viewportBounds.right
-            ? tabBounds.right - viewportBounds.right
-            : 0
-      if (delta) viewport.scrollBy({ left: delta })
-    })
+    const animationId = requestAnimationFrame(revealActiveTab)
     return () => cancelAnimationFrame(animationId)
   }, [tabs, value, dir])
 
   useEffect(() => {
     if (!containerRef.current) return
 
+    // Density changes animate padding and width; the last callback sees the
+    // settled dimensions.
     const resizeObserver = new ResizeObserver(() => {
       updateIndicatorPosition()
+      revealActiveTab()
     })
 
     const intersectionObserver = new IntersectionObserver(
@@ -118,6 +129,7 @@ export default function Tabs({
     )
 
     intersectionObserver.observe(containerRef.current)
+    resizeObserver.observe(containerRef.current)
 
     tabRefs.current.forEach((tab) => {
       if (tab) resizeObserver.observe(tab)
@@ -175,7 +187,8 @@ export default function Tabs({
                   tabRefs.current[index] = el
                 }}
                 className={cn(
-                  `clickable relative my-1 w-fit cursor-pointer rounded-xl px-3 py-2 text-center font-semibold whitespace-nowrap transition-all duration-200`,
+                  `clickable relative my-1 w-fit cursor-pointer rounded-xl py-2 text-center font-semibold whitespace-nowrap transition-all duration-200`,
+                  compact ? 'px-1.5 text-sm' : 'px-3',
                   value === tab.value
                     ? 'text-foreground'
                     : 'text-muted-foreground hover:text-foreground'
@@ -197,7 +210,10 @@ export default function Tabs({
             ))}
             {onCustomize && (
               <div
-                className="clickable text-muted-foreground hover:text-foreground my-1 flex w-fit cursor-pointer items-center rounded-xl px-3 py-2 whitespace-nowrap transition-all duration-200"
+                className={cn(
+                  'clickable text-muted-foreground hover:text-foreground my-1 flex w-fit cursor-pointer items-center rounded-xl py-2 whitespace-nowrap transition-all duration-200',
+                  compact ? 'px-1.5' : 'px-3'
+                )}
                 onClick={onCustomize}
                 title={t('Customize tabs')}
                 aria-label={t('Customize tabs')}

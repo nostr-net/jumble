@@ -2,7 +2,7 @@ import { StorageKey } from '@/constants'
 import { TLongFormDraft } from '@/types/long-form-draft'
 import { Event, kinds } from 'nostr-tools'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import longFormDraftService from './long-form-draft.service'
+import longFormDraftService, { LongFormDraftSession } from './long-form-draft.service'
 
 const values = new Map<string, string>()
 const localStorage = {
@@ -162,5 +162,70 @@ describe('LongFormDraftService', () => {
     })
     expect(longFormDraftService.startEditing(article).content).toBe(article.content)
     expect(longFormDraftService.list(article.pubkey)).toHaveLength(2)
+  })
+})
+
+describe('LongFormDraftSession', () => {
+  beforeEach(() => {
+    values.clear()
+    vi.stubGlobal('window', { localStorage })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function openInTwoEditors() {
+    const stored = createDraft('article', 1)
+    longFormDraftService.save('alice', stored)
+    return [0, 1].map(() => {
+      const draft = longFormDraftService.get('alice', 'article')!
+      const session = new LongFormDraftSession()
+      session.open('alice', draft)
+      return { session, draft }
+    })
+  }
+
+  it('does not write or delete anything when an untouched editor closes', () => {
+    const [edited, untouched] = openInTwoEditors()
+    edited.session.persist('alice', { ...edited.draft, content: 'Latest' })
+    untouched.session.persist('alice', untouched.draft)
+    expect(longFormDraftService.list('alice')).toHaveLength(1)
+    expect(longFormDraftService.get('alice', 'article')?.content).toBe('Latest')
+  })
+
+  it('shows edits from the other editor and then builds on them', () => {
+    const [edited, other] = openInTwoEditors()
+    edited.session.persist('alice', { ...edited.draft, content: 'Latest' })
+    const pulled = other.session.pull('alice', other.draft)!
+    expect(pulled.content).toBe('Latest')
+    expect(other.session.persist('alice', { ...pulled, title: 'Renamed' })).toBeUndefined()
+    expect(longFormDraftService.list('alice')).toMatchObject([
+      { identifier: 'article', title: 'Renamed', content: 'Latest' }
+    ])
+  })
+
+  it('keeps conflicting edits as a separate draft and rejects a stale delete', () => {
+    const [edited, stale] = openInTwoEditors()
+    edited.session.persist('alice', { ...edited.draft, content: 'Latest' })
+    const conflicting = { ...stale.draft, content: 'Conflicting' }
+    expect(stale.session.pull('alice', conflicting)).toBeUndefined()
+    const copy = stale.session.persist('alice', conflicting)
+    expect(copy?.identifier).not.toBe('article')
+    expect(longFormDraftService.get('alice', 'article')?.content).toBe('Latest')
+    expect(longFormDraftService.get('alice', copy!.identifier)?.content).toBe('Conflicting')
+
+    const emptied = new LongFormDraftSession()
+    const opened = longFormDraftService.get('alice', 'article')!
+    emptied.open('alice', opened)
+    longFormDraftService.save('alice', { ...opened, content: 'Newer', updatedAt: 9 })
+    emptied.persist('alice', { ...opened, title: '', content: '' })
+    expect(longFormDraftService.get('alice', 'article')?.content).toBe('Newer')
+  })
+
+  it('removes a draft its own editor emptied', () => {
+    const [{ session, draft }] = openInTwoEditors()
+    session.persist('alice', { ...draft, title: '', content: '' })
+    expect(longFormDraftService.list('alice')).toEqual([])
   })
 })

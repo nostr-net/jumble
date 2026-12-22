@@ -1329,6 +1329,15 @@ export default {
     'Could not update saved commands': '无法更新已保存的命令',
     'Computing proof of work may take a long time.': '计算工作量证明可能需要较长时间。',
     'Copy magnet link': '复制磁力链接',
-    '{{count}} files': '{{count}} 个文件'
+    '{{count}} files': '{{count}} 个文件',
+    Hashtags: '话题标签',
+    'Enter hashtag...': '输入话题标签...',
+    Deck: '多栏',
+    'Add column': '添加栏目',
+    'Remove column': '移除栏目',
+    Decks: '多栏布局',
+    'New deck': '新建多栏布局',
+    'Enter deck name': '输入多栏布局名称',
+    'Delete deck "{{name}}"?': '删除多栏布局“{{name}}”？'
   }
 }

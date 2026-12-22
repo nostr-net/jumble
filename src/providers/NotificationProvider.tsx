@@ -68,9 +68,11 @@ export const useNotification = () => {
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
-  const { current, navigate } = usePrimaryPage()
+  const { current, display, navigate } = usePrimaryPage()
   const { push } = useSecondaryPage()
-  const active = useMemo(() => current === 'notifications', [current])
+  // A secondary page can cover the notifications page without leaving it.
+  const onNotificationsPage = current === 'notifications'
+  const active = onNotificationsPage && display
   const { pubkey, notificationsSeenAt, updateNotificationsSeenAt } = useNostr()
   const { notificationTabs, enableDm } = useUserPreferences()
   const [hideIndirect, setHideIndirect] = useState(() => storage.getHideIndirectNotifications())
@@ -260,9 +262,14 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       // Re-update on leave so notifications that arrived during the visit
       // aren't shown as "new" again on the next visit.
       updateNotificationsSeenAt()
-      setReadNotificationIdSet(new Set())
     }
   }, [active])
+
+  // The list keeps its unread snapshot while covered, so individually read items
+  // stay read until the page is actually left.
+  useEffect(() => {
+    if (!onNotificationsPage) setReadNotificationIdSet(new Set())
+  }, [onNotificationsPage])
 
   useEffect(() => {
     if (active || notificationsSeenAt < 0 || !pubkey) {

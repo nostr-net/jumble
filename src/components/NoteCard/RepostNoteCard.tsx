@@ -3,10 +3,10 @@ import { getEventAuthorPubkey, isMentioningMutedUsers } from '@/lib/event'
 import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import { useMuteList } from '@/providers/MuteListProvider'
 import { Event } from 'nostr-tools'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import MainNoteCard from './MainNoteCard'
 
-export default function RepostNoteCard({
+function RepostNoteCard({
   event,
   className,
   filterMutedNotes = true,
@@ -37,16 +37,21 @@ export default function RepostNoteCard({
     return false
   }, [targetEvent, filterMutedNotes, hideContentMentioningMutedUsers, mutePubkeySet])
 
+  const mergedReposters = useMemo(
+    () => (reposters?.includes(event.pubkey) ? reposters : [event.pubkey].concat(reposters ?? [])),
+    [reposters, event.pubkey]
+  )
+
   if (!targetEvent || shouldHide) return null
 
   return (
     <MainNoteCard
       className={className}
-      reposters={
-        reposters?.includes(event.pubkey) ? reposters : [event.pubkey].concat(reposters ?? [])
-      }
+      reposters={mergedReposters}
       event={targetEvent}
       pinned={pinned}
     />
   )
 }
+
+export default memo(RepostNoteCard)

@@ -1,5 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBlossomUrl } from '@/hooks/useBlossomUrl'
+import { getResizedImageUrl } from '@/lib/image-variant'
 import { cn } from '@/lib/utils'
 import { TImetaInfo } from '@/types'
 import { decode } from 'blurhash'
@@ -21,6 +22,13 @@ type ImageProps = HTMLAttributes<HTMLDivElement> & {
   onImageLoad?: (url: string, img: HTMLImageElement) => void
   upscaleSmall?: boolean
   fillNearRow?: boolean
+  loading?: 'eager' | 'lazy'
+  /**
+   * When set, hosts with documented resize support are asked for a variant
+   * this wide instead of the original. Falls back to the original URL once
+   * if the resized variant fails to load.
+   */
+  resizeWidth?: number
 }
 
 export default function Image(props: ImageProps) {
@@ -39,9 +47,24 @@ function ImageContent({
   onImageLoad,
   upscaleSmall = false,
   fillNearRow = false,
+  loading = 'lazy',
+  resizeWidth,
   ...props
 }: ImageProps) {
-  const { url: imageUrl, error: hasError, handleError, markSuccess } = useBlossomUrl(url, pubkey)
+  const {
+    url: imageUrl,
+    error: hasError,
+    handleError,
+    markSuccess,
+    markVariantSuccess
+  } = useBlossomUrl(url, pubkey)
+  const [failedResizeUrl, setFailedResizeUrl] = useState<string | null>(null)
+  const resizedUrl = useMemo(
+    () => (imageUrl && resizeWidth ? getResizedImageUrl(imageUrl, resizeWidth) : imageUrl),
+    [imageUrl, resizeWidth]
+  )
+  const useResizedUrl = !!resizedUrl && resizedUrl !== imageUrl && failedResizeUrl !== resizedUrl
+  const displayUrl = useResizedUrl ? resizedUrl : imageUrl
   const [isLoaded, setIsLoaded] = useState(false)
   const [displaySkeleton, setDisplaySkeleton] = useState(true)
   const [loadedSize, setLoadedSize] = useState<(ImageSize & { url: string }) | null>(null)
@@ -69,8 +92,19 @@ function ImageContent({
     setLoadedSize({ url, width: img.naturalWidth, height: img.naturalHeight })
     setIsLoaded(true)
     setTimeout(() => setDisplaySkeleton(false), 600)
-    markSuccess()
+    if (useResizedUrl) markVariantSuccess()
+    else markSuccess()
     if (imageUrl) onImageLoad?.(imageUrl, img)
+  }
+
+  const handleImgError = () => {
+    if (useResizedUrl && resizedUrl) {
+      // Resize support can be partial; retry once with the unresized URL
+      // before falling back to the blossom mirror chain.
+      setFailedResizeUrl(resizedUrl)
+      return
+    }
+    handleError()
   }
 
   return (
@@ -135,15 +169,16 @@ function ImageContent({
       )}
       {!hasError && (
         <img
-          src={imageUrl}
+          src={displayUrl}
           alt={alt}
           decoding="async"
+          loading={loading}
           draggable={false}
           {...props}
           role={undefined}
           tabIndex={undefined}
           onLoad={handleLoad}
-          onError={handleError}
+          onError={handleImgError}
           className={cn(
             'pointer-events-none h-full w-full object-cover transition-opacity',
             isLoading ? 'absolute inset-0 opacity-0' : '',

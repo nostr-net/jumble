@@ -10,9 +10,7 @@ import {
   TPomegranateAuthPurpose,
   TProxyFetchOptions,
   TSecretsBundle,
-  TSubClosePayload,
-  TSubEosePayload,
-  TSubEventPayload,
+  TSubBatchItem,
   TSystemNotificationPayload,
   TUpdateState
 } from '../shared/ipc-types.js'
@@ -29,28 +27,19 @@ const bridge: TElectronBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.setNetworkOnline, online),
     publish: (url: string, event: NEvent, timeoutMs: number, operationId?: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.publish, url, event, timeoutMs, operationId),
-    subscribe: (subId: string, url: string, filters: Filter[]) =>
-      ipcRenderer.invoke(IPC_CHANNELS.subscribe, subId, url, filters),
+    subscribe: (subId: string, url: string, filters: Filter[], groupId?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.subscribe, subId, url, filters, groupId),
     closeSub: (subId: string) => ipcRenderer.invoke(IPC_CHANNELS.closeSub, subId),
+    drainSub: (subId: string) => ipcRenderer.invoke(IPC_CHANNELS.drainSub, subId),
     auth: (url: string) => ipcRenderer.invoke(IPC_CHANNELS.auth, url),
     close: (urls?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.close, urls),
     setAllowInsecure: (allow: boolean) => ipcRenderer.invoke(IPC_CHANNELS.setAllowInsecure, allow),
     setTrustedInsecureRelayUrls: (urls: string[]) =>
       ipcRenderer.invoke(IPC_CHANNELS.setTrustedInsecureUrls, urls),
-    onSubEvent: (cb) => {
-      const listener = (_e: unknown, payload: TSubEventPayload) => cb(payload)
-      ipcRenderer.on(IPC_CHANNELS.subEvent, listener)
-      return () => ipcRenderer.off(IPC_CHANNELS.subEvent, listener)
-    },
-    onSubEose: (cb) => {
-      const listener = (_e: unknown, payload: TSubEosePayload) => cb(payload)
-      ipcRenderer.on(IPC_CHANNELS.subEose, listener)
-      return () => ipcRenderer.off(IPC_CHANNELS.subEose, listener)
-    },
-    onSubClose: (cb) => {
-      const listener = (_e: unknown, payload: TSubClosePayload) => cb(payload)
-      ipcRenderer.on(IPC_CHANNELS.subClose, listener)
-      return () => ipcRenderer.off(IPC_CHANNELS.subClose, listener)
+    onSubBatch: (cb) => {
+      const listener = (_e: unknown, items: TSubBatchItem[]) => cb(items)
+      ipcRenderer.on(IPC_CHANNELS.subBatch, listener)
+      return () => ipcRenderer.off(IPC_CHANNELS.subBatch, listener)
     },
     onAuthRequest: (cb) => {
       const listener = (_e: unknown, payload: TAuthRequestPayload) => cb(payload)

@@ -8,11 +8,11 @@ import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import { useMuteList } from '@/providers/MuteListProvider'
 import { useNostr } from '@/providers/NostrProvider'
 import { Event, kinds } from 'nostr-tools'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import MainNoteCard from './MainNoteCard'
 import RepostNoteCard from './RepostNoteCard'
 
-export default function NoteCard({
+function NoteCard({
   event,
   className,
   filterMutedNotes = true,
@@ -68,6 +68,8 @@ export default function NoteCard({
   }
   return <MainNoteCard event={event} className={className} pinned={pinned} reposters={reposters} />
 }
+
+export default memo(NoteCard)
 
 export function NoteCardLoadingSkeleton({ className }: { className?: string }) {
   return (

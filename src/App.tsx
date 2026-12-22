@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { BookmarksProvider } from '@/providers/BookmarksProvider'
 import { DraftBoxProvider } from '@/providers/DraftBoxProvider'
 import { ContentPolicyProvider } from '@/providers/ContentPolicyProvider'
+import { DeckProvider } from '@/providers/DeckProvider'
 import { DeletedEventProvider } from '@/providers/DeletedEventProvider'
 import { EmojiPackProvider } from '@/providers/EmojiPackProvider'
 import { FavoriteRelaysProvider } from '@/providers/FavoriteRelaysProvider'
@@ -60,19 +61,21 @@ export default function App(): React.JSX.Element {
                                       <PinListProvider>
                                         <PinnedUsersProvider>
                                           <FeedProvider>
-                                            <MediaUploadServiceProvider>
-                                              <KindFilterProvider>
-                                                <InstalledCommandsProvider>
-                                                  <PageManager />
-                                                </InstalledCommandsProvider>
-                                                <SystemNotificationPermissionPrompt />
-                                                <KeySyncRequestHandler />
-                                                <EmojiDetailDialog />
-                                                <MobileSignerApprovalIndicator />
-                                                <DialogHost />
-                                                <Toaster />
-                                              </KindFilterProvider>
-                                            </MediaUploadServiceProvider>
+                                            <DeckProvider>
+                                              <MediaUploadServiceProvider>
+                                                <KindFilterProvider>
+                                                  <InstalledCommandsProvider>
+                                                    <PageManager />
+                                                  </InstalledCommandsProvider>
+                                                  <SystemNotificationPermissionPrompt />
+                                                  <KeySyncRequestHandler />
+                                                  <EmojiDetailDialog />
+                                                  <MobileSignerApprovalIndicator />
+                                                  <DialogHost />
+                                                  <Toaster />
+                                                </KindFilterProvider>
+                                              </MediaUploadServiceProvider>
+                                            </DeckProvider>
                                           </FeedProvider>
                                         </PinnedUsersProvider>
                                       </PinListProvider>

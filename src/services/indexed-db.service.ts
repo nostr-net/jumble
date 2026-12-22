@@ -1,5 +1,20 @@
 import { ExtendedKind } from '@/constants'
 import { compareEvents, isReplaceableEvent } from '@/lib/event'
+import {
+  compareEventStreamEntries,
+  createEventTagIndexKeys,
+  dedupeEventStoreStreams,
+  EVENT_AUTHOR_CREATED_AT_INDEX,
+  EVENT_CREATED_AT_INDEX,
+  EVENT_KIND_CREATED_AT_INDEX,
+  EVENT_TAG_INDEX,
+  mergeEventStreams,
+  planEventStoreQuery,
+  type TEventStoreStream,
+  type TEventStoreStreamPlan,
+  type TEventStreamEntry,
+  type TEventTagIndexKey
+} from '@/lib/event-store-query'
 import { isPreferredNipCdCatalog } from '@/lib/nip-cd'
 import { tagNameEquals } from '@/lib/tag'
 import { TDmConversation, TDmMessage, TGifRecord, TRelayInfo } from '@/types'
@@ -54,6 +69,147 @@ const StoreNames = {
   RELAY_INFO_EVENTS: 'relayInfoEvents' // deprecated
 }
 
+const DB_VERSION = 27
+const EVENT_TAG_KEYS_SCHEMA_VERSION = 27
+const MAX_STORED_EVENTS = 50_000
+
+type TStoredEvent = {
+  event: Event
+  relays: string[]
+  tagKeys?: TEventTagIndexKey[]
+}
+
+function mergeRelayUrls(
+  existingRelays: string[],
+  incomingRelays: string[]
+): { relays: string[]; added: boolean } {
+  const relaySet = new Set(existingRelays)
+  const additions: string[] = []
+  for (const relay of incomingRelays) {
+    if (relaySet.has(relay)) continue
+    relaySet.add(relay)
+    additions.push(relay)
+  }
+  return {
+    relays: additions.length ? [...existingRelays, ...additions] : existingRelays,
+    added: additions.length > 0
+  }
+}
+
+function openEventStoreCursorStream(
+  store: IDBObjectStore,
+  plan: TEventStoreStreamPlan
+): TEventStoreStream<TStoredEvent> {
+  const since = plan.since ?? -Infinity
+  const until = plan.until ?? Infinity
+  let index: IDBIndex
+  let range: IDBKeyRange
+  if (plan.index === EVENT_CREATED_AT_INDEX) {
+    index = store.index(EVENT_CREATED_AT_INDEX)
+    range = IDBKeyRange.bound(since, until)
+  } else if (plan.index === EVENT_TAG_INDEX) {
+    index = store.index(EVENT_TAG_INDEX)
+    range = IDBKeyRange.bound([plan.token, since], [plan.token, until])
+  } else {
+    index = store.index(plan.index)
+    range = IDBKeyRange.bound([plan.key, since], [plan.key, until])
+  }
+
+  // Continue cursors only when the merge asks for another row. Eagerly continuing
+  // would read ahead in every selector stream, even when the limit is already filled.
+  let cursor: IDBCursorWithValue | null = null
+  let entryReady = false
+  let advancing = true
+  let exhausted = false
+  let failure: unknown = null
+  const waiters: {
+    resolve: (entry: TEventStreamEntry<TStoredEvent> | null) => void
+    reject: (error: unknown) => void
+  }[] = []
+
+  const consumeReadyEntry = (): TEventStreamEntry<TStoredEvent> => {
+    if (!cursor || !entryReady) throw new Error('event cursor is not ready')
+    const value = cursor.value as TStoredEvent
+    entryReady = false
+    return {
+      value,
+      createdAt: value.event.created_at,
+      primaryKey: String(cursor.primaryKey)
+    }
+  }
+
+  const flushWaiters = () => {
+    while (waiters.length) {
+      if (failure !== null) {
+        waiters.splice(0).forEach((waiter) => waiter.reject(failure))
+        return
+      }
+      if (entryReady) {
+        const waiter = waiters.shift()!
+        try {
+          waiter.resolve(consumeReadyEntry())
+        } catch (error) {
+          failure = error
+          waiter.reject(error)
+        }
+        continue
+      }
+      if (exhausted) {
+        waiters.splice(0).forEach((waiter) => waiter.resolve(null))
+      } else if (!advancing) {
+        try {
+          advancing = true
+          cursor!.continue()
+        } catch (error) {
+          failure = error
+          waiters.splice(0).forEach((waiter) => waiter.reject(error))
+        }
+      }
+      return
+    }
+  }
+
+  const request = index.openCursor(range, 'prev')
+  request.onsuccess = () => {
+    cursor = request.result
+    advancing = false
+    entryReady = !!cursor
+    exhausted = !cursor
+    flushWaiters()
+  }
+  request.onerror = () => {
+    failure = request.error ?? new Error('failed to read indexed events')
+    flushWaiters()
+  }
+
+  return {
+    next: () => {
+      if (failure !== null) return Promise.reject(failure)
+      if (exhausted) return Promise.resolve(null)
+      if (entryReady) {
+        try {
+          return Promise.resolve(consumeReadyEntry())
+        } catch (error) {
+          failure = error
+          return Promise.reject(error)
+        }
+      }
+      if (!advancing) {
+        try {
+          advancing = true
+          cursor!.continue()
+        } catch (error) {
+          failure = error
+          return Promise.reject(error)
+        }
+      }
+      return new Promise<TEventStreamEntry<TStoredEvent> | null>((resolve, reject) => {
+        waiters.push({ resolve, reject })
+      })
+    }
+  }
+}
+
 class IndexedDbService {
   static instance: IndexedDbService
   static getInstance(): IndexedDbService {
@@ -70,7 +226,7 @@ class IndexedDbService {
   init(): Promise<void> {
     if (!this.initPromise) {
       this.initPromise = new Promise((resolve, reject) => {
-        const request = window.indexedDB.open('jumble', 26)
+        const request = window.indexedDB.open('jumble', DB_VERSION)
 
         request.onerror = (event) => {
           reject(event)
@@ -141,11 +297,51 @@ class IndexedDbService {
           if (!db.objectStoreNames.contains(StoreNames.PINNED_USERS_EVENTS)) {
             db.createObjectStore(StoreNames.PINNED_USERS_EVENTS, { keyPath: 'key' })
           }
+          let feedEventsStore: IDBObjectStore
           if (!db.objectStoreNames.contains(StoreNames.EVENTS)) {
-            const feedEventsStore = db.createObjectStore(StoreNames.EVENTS, {
+            feedEventsStore = db.createObjectStore(StoreNames.EVENTS, {
               keyPath: 'event.id'
             })
-            feedEventsStore.createIndex('createdAtIndex', 'event.created_at')
+          } else {
+            feedEventsStore = (request.transaction as IDBTransaction)!.objectStore(
+              StoreNames.EVENTS
+            )
+          }
+          if (!feedEventsStore.indexNames.contains(EVENT_CREATED_AT_INDEX)) {
+            feedEventsStore.createIndex(EVENT_CREATED_AT_INDEX, 'event.created_at')
+          }
+          if (!feedEventsStore.indexNames.contains(EVENT_AUTHOR_CREATED_AT_INDEX)) {
+            feedEventsStore.createIndex(EVENT_AUTHOR_CREATED_AT_INDEX, [
+              'event.pubkey',
+              'event.created_at'
+            ])
+          }
+          if (!feedEventsStore.indexNames.contains(EVENT_KIND_CREATED_AT_INDEX)) {
+            feedEventsStore.createIndex(EVENT_KIND_CREATED_AT_INDEX, [
+              'event.kind',
+              'event.created_at'
+            ])
+          }
+          if (!feedEventsStore.indexNames.contains(EVENT_TAG_INDEX)) {
+            feedEventsStore.createIndex(EVENT_TAG_INDEX, 'tagKeys', { multiEntry: true })
+          }
+          // Backfill in the upgrade transaction; rows written before v27 have no tagKeys
+          // for the new multiEntry index. Rows already past the retention cutoff are
+          // deleted here instead of being rewritten only for the later age sweep.
+          if (oldVersion > 0 && oldVersion < EVENT_TAG_KEYS_SCHEMA_VERSION) {
+            const retentionCutoff = dayjs().subtract(5, 'days').unix()
+            feedEventsStore.openCursor().onsuccess = (ev) => {
+              const cursor = (ev.target as IDBRequest).result as IDBCursorWithValue | null
+              if (!cursor) return
+              const record = cursor.value as TStoredEvent
+              if (record.event.created_at <= retentionCutoff) {
+                cursor.delete()
+              } else if (!Array.isArray(record.tagKeys)) {
+                record.tagKeys = createEventTagIndexKeys(record.event)
+                cursor.update(record)
+              }
+              cursor.continue()
+            }
           }
           if (!db.objectStoreNames.contains(StoreNames.DM_CONVERSATIONS)) {
             const dmConversationsStore = db.createObjectStore(StoreNames.DM_CONVERSATIONS, {
@@ -678,32 +874,45 @@ class IndexedDbService {
 
   async putEvents(items: { event: Event; relays: string[] }[]): Promise<void> {
     await this.initPromise
+    const itemsById = new Map<string, { event: Event; relays: string[] }>()
+    for (const item of items) {
+      if (isReplaceableEvent(item.event.kind)) continue
+      const previous = itemsById.get(item.event.id)
+      if (!previous) {
+        itemsById.set(item.event.id, item)
+        continue
+      }
+      const merged = mergeRelayUrls(previous.relays, item.relays)
+      if (merged.added) {
+        itemsById.set(item.event.id, { ...previous, relays: merged.relays })
+      }
+    }
+    const records = Array.from(itemsById.values())
+    if (!records.length) return
+
     return new Promise((resolve, reject) => {
       if (!this.db) {
         return reject('database not initialized')
       }
       const transaction = this.db.transaction(StoreNames.EVENTS, 'readwrite')
       const store = transaction.objectStore(StoreNames.EVENTS)
+      transaction.oncomplete = () => resolve()
+      transaction.onabort = () => reject(transaction.error ?? new Error('failed to store events'))
 
-      let completed = 0
-      items.forEach((item) => {
-        if (isReplaceableEvent(item.event.kind)) {
-          return
-        }
-        const putRequest = store.put(item)
-        putRequest.onsuccess = () => {
-          completed++
-          if (completed === items.length) {
-            transaction.commit()
-            resolve()
+      for (const record of records) {
+        const getRequest = store.get(record.event.id)
+        getRequest.onsuccess = () => {
+          const existing = getRequest.result as TStoredEvent | undefined
+          if (!existing) {
+            store.put({ ...record, tagKeys: createEventTagIndexKeys(record.event) })
+            return
+          }
+          const merged = mergeRelayUrls(existing.relays, record.relays)
+          if (merged.added) {
+            store.put({ ...existing, relays: merged.relays })
           }
         }
-
-        putRequest.onerror = (event) => {
-          transaction.commit()
-          reject(event)
-        }
-      })
+      }
     })
   }
 
@@ -713,34 +922,94 @@ class IndexedDbService {
   ): Promise<{ event: Event; relays: string[] }[]> {
     const filters = Array.isArray(filter) ? filter : [filter]
     await this.initPromise
+    const resultLimit = limit === undefined ? Infinity : Math.max(0, limit)
+    if (!filters.length || !(resultLimit > 0)) return []
+
+    const plans = filters.map((item) => planEventStoreQuery(item))
+    const directIds = Array.from(
+      new Set(plans.flatMap((plan) => (plan.type === 'ids' ? plan.ids : [])))
+    )
+    const streamPlans = dedupeEventStoreStreams(
+      plans.flatMap((plan) => (plan.type === 'streams' ? plan.streams : []))
+    )
+    if (!directIds.length && !streamPlans.length) return []
+
     return new Promise((resolve, reject) => {
       if (!this.db) {
         return reject('database not initialized')
       }
       const transaction = this.db.transaction(StoreNames.EVENTS, 'readonly')
       const store = transaction.objectStore(StoreNames.EVENTS)
-      const index = store.index('createdAtIndex')
-      const request = index.openCursor(null, 'prev')
+      let settled = false
+      const finishResolve = (items: TStoredEvent[]) => {
+        if (settled) return
+        settled = true
+        resolve(items)
+      }
+      const finishReject = (error: unknown) => {
+        if (settled) return
+        settled = true
+        reject(error)
+      }
+      transaction.onabort = () =>
+        finishReject(transaction.error ?? new Error('failed to read indexed events'))
 
-      const results: { event: Event; relays: string[] }[] = []
-      request.onsuccess = (event) => {
-        const cursor = (event.target as IDBRequest).result
-        if (cursor && (!limit || results.length < limit)) {
-          const item = cursor.value as { event: Event; relays: string[] }
-          if (matchFilters(filters, item.event)) {
-            results.push(item)
-          }
-          cursor.continue()
-        } else {
-          transaction.commit()
-          resolve(results)
+      const directItemsPromise = new Promise<TStoredEvent[]>((resolveDirect, rejectDirect) => {
+        if (!directIds.length) {
+          resolveDirect([])
+          return
         }
+        const directItems: TStoredEvent[] = []
+        let remaining = directIds.length
+        for (const id of directIds) {
+          const request = store.get(id)
+          request.onsuccess = () => {
+            if (request.result !== undefined) {
+              directItems.push(request.result as TStoredEvent)
+            }
+            remaining--
+            if (!remaining) resolveDirect(directItems)
+          }
+          request.onerror = () =>
+            rejectDirect(request.error ?? new Error('failed to read indexed events'))
+        }
+      })
+
+      let cursorStreams: TEventStoreStream<TStoredEvent>[]
+      try {
+        cursorStreams = streamPlans.map((plan) => openEventStoreCursorStream(store, plan))
+      } catch (error) {
+        finishReject(error)
+        return
       }
 
-      request.onerror = (event) => {
-        transaction.commit()
-        reject(event)
-      }
+      void (async () => {
+        try {
+          const directItems = await directItemsPromise
+          const streams = [...cursorStreams]
+          if (directItems.length) {
+            const entries = directItems
+              .map((value) => ({
+                value,
+                createdAt: value.event.created_at,
+                primaryKey: value.event.id
+              }))
+              .sort(compareEventStreamEntries)
+            let position = 0
+            streams.unshift({
+              next: async () => entries[position++] ?? null
+            })
+          }
+          const items = await mergeEventStreams<TStoredEvent>({
+            streams,
+            limit: resultLimit,
+            accept: (item) => matchFilters(filters, item.event)
+          })
+          finishResolve(items)
+        } catch (error) {
+          finishReject(error)
+        }
+      })()
     })
   }
 
@@ -1488,25 +1757,43 @@ class IndexedDbService {
       return
     }
 
-    const transaction = this.db!.transaction(StoreNames.EVENTS, 'readwrite')
-    const store = transaction.objectStore(StoreNames.EVENTS)
-    const index = store.index('createdAtIndex')
-    const request = index.openCursor(IDBKeyRange.upperBound(dayjs().subtract(5, 'days').unix()))
-
-    request.onsuccess = (event) => {
-      const cursor = (event.target as IDBRequest).result
-      if (cursor) {
-        cursor.delete()
-        cursor.continue()
-      } else {
-        transaction.commit()
+    await new Promise<void>((resolve) => {
+      const transaction = this.db!.transaction(StoreNames.EVENTS, 'readwrite')
+      const store = transaction.objectStore(StoreNames.EVENTS)
+      const index = store.index(EVENT_CREATED_AT_INDEX)
+      transaction.oncomplete = () => resolve()
+      transaction.onabort = () => {
+        console.error('Failed to clean up old events:', transaction.error)
+        resolve()
       }
-    }
 
-    request.onerror = (event) => {
-      transaction.commit()
-      console.error('Failed to clean up old events:', event)
-    }
+      const ageRequest = index.openCursor(
+        IDBKeyRange.upperBound(dayjs().subtract(5, 'days').unix())
+      )
+      ageRequest.onsuccess = (event) => {
+        const cursor = (event.target as IDBRequest).result
+        if (cursor) {
+          cursor.delete()
+          cursor.continue()
+          return
+        }
+
+        const countRequest = store.count()
+        countRequest.onsuccess = () => {
+          let remaining = countRequest.result - MAX_STORED_EVENTS
+          if (remaining <= 0) return
+
+          const capRequest = index.openCursor()
+          capRequest.onsuccess = (capEvent) => {
+            const capCursor = (capEvent.target as IDBRequest).result
+            if (!capCursor || remaining <= 0) return
+            capCursor.delete()
+            remaining--
+            if (remaining > 0) capCursor.continue()
+          }
+        }
+      }
+    })
   }
 }
 

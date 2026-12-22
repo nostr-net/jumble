@@ -1329,6 +1329,15 @@ export default {
     '{{count}} files': '{{count}} ملف',
     '{{count}} files_two': 'ملفان',
     '{{count}} files_few': '{{count}} ملفات',
-    '{{count}} files_many': '{{count}} ملفًا'
+    '{{count}} files_many': '{{count}} ملفًا',
+    Hashtags: 'الوسوم',
+    'Enter hashtag...': 'أدخل وسمًا...',
+    Deck: 'الأعمدة',
+    'Add column': 'إضافة عمود',
+    'Remove column': 'إزالة عمود',
+    Decks: 'مجموعات الأعمدة',
+    'New deck': 'مجموعة أعمدة جديدة',
+    'Enter deck name': 'أدخل اسم مجموعة الأعمدة',
+    'Delete deck "{{name}}"?': 'حذف مجموعة الأعمدة "{{name}}"؟'
   }
 }

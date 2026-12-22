@@ -1,0 +1,52 @@
+import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
+import ScrollToTopButton from '@/components/ScrollToTopButton'
+import { Titlebar } from '@/components/Titlebar'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { DeepBrowsingProvider } from '@/providers/DeepBrowsingProvider'
+import { PageActiveContext } from '@/providers/PageActiveProvider'
+import { ScrollAreaProvider } from '@/providers/ScrollAreaProvider'
+import { TPageRef } from '@/types'
+import { forwardRef, useImperativeHandle, useRef } from 'react'
+
+const DeckColumnLayout = forwardRef<
+  TPageRef,
+  {
+    titlebar: React.ReactNode
+    active: boolean
+    children: React.ReactNode
+  }
+>(function DeckColumnLayout({ titlebar, active, children }, ref) {
+  const scrollAreaRef = useRef<HTMLDivElement>(null)
+
+  usePageScrollRestoration({ active, windowScroll: false, scrollAreaRef })
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToTop: (behavior: ScrollBehavior = 'smooth') => {
+        scrollAreaRef.current?.scrollTo({ top: 0, behavior })
+      }
+    }),
+    []
+  )
+
+  return (
+    <PageActiveContext.Provider value={active}>
+      <DeepBrowsingProvider active={active} scrollAreaRef={scrollAreaRef}>
+        <ScrollAreaProvider scrollAreaRef={scrollAreaRef}>
+          <ScrollArea
+            className="h-full overflow-auto"
+            scrollBarClassName="z-30 pt-12"
+            ref={scrollAreaRef}
+          >
+            <Titlebar className="p-1">{titlebar}</Titlebar>
+            {children}
+            <div className="h-4" />
+          </ScrollArea>
+          <ScrollToTopButton scrollAreaRef={scrollAreaRef} />
+        </ScrollAreaProvider>
+      </DeepBrowsingProvider>
+    </PageActiveContext.Provider>
+  )
+})
+export default DeckColumnLayout

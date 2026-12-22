@@ -1,4 +1,5 @@
 import { useNativeNavigation } from './hooks/use-native-navigation'
+import { useElementWidth } from './hooks/useElementWidth'
 import Sidebar from '@/components/Sidebar'
 import { cn } from '@/lib/utils'
 import { CurrentRelaysProvider } from '@/providers/CurrentRelaysProvider'
@@ -9,19 +10,25 @@ import {
   createRef,
   ReactNode,
   RefObject,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState
 } from 'react'
 import BackgroundAudio from './components/BackgroundAudio'
 import BottomNavigationBar from './components/BottomNavigationBar'
+import DeckColumns from './components/Deck'
+import DeckControls from './components/Deck/DeckControls'
 import DraftBox from './components/DraftBox'
 import DraftEditorHost from './components/DraftBox/DraftEditorHost'
 import NewPost from './components/NewPost'
 import TooManyRelaysAlertDialog from './components/TooManyRelaysAlertDialog'
 import { isElectron, isNative } from './lib/platform'
 import { normalizeUrl } from './lib/url'
+import { useDeck } from './providers/DeckProvider'
+import { ColumnLayoutProvider, NARROW_COLUMN_WIDTH } from './providers/ColumnLayoutProvider'
 import { NotificationProvider } from './providers/NotificationProvider'
 import { useScreenSize } from './providers/ScreenSizeProvider'
 import { useTheme } from './providers/ThemeProvider'
@@ -42,6 +49,16 @@ type TSecondaryPageContext = {
   currentIndex: number
 }
 
+type TColumnStackContext = {
+  isEmpty: boolean
+}
+
+type TSecondaryPageLocation = {
+  pathname: string
+  search: string
+  hash: string
+}
+
 type TStackItem = {
   index: number
   url: string
@@ -53,6 +70,10 @@ type TStackItem = {
 const PrimaryPageContext = createContext<TPrimaryPageContext | undefined>(undefined)
 
 const SecondaryPageContext = createContext<TSecondaryPageContext | undefined>(undefined)
+
+const ColumnStackContext = createContext<TColumnStackContext | undefined>(undefined)
+
+const SecondaryPageLocationContext = createContext<TSecondaryPageLocation | undefined>(undefined)
 
 export function usePrimaryPage() {
   const context = useContext(PrimaryPageContext)
@@ -68,6 +89,36 @@ export function useSecondaryPage() {
     throw new Error('usePrimaryPage must be used within a SecondaryPageContext.Provider')
   }
   return context
+}
+
+export function useColumnStack() {
+  const context = useContext(ColumnStackContext)
+  if (!context) {
+    throw new Error('useColumnStack must be used within a ColumnStackHost')
+  }
+  return context
+}
+
+/**
+ * Location of the secondary-page stack item the caller is rendered in. Column stacks
+ * never touch window.history, so pages must read their query string/hash from here
+ * instead of window.location. Falls back to window.location outside any stack item.
+ */
+export function useSecondaryPageLocation(): TSecondaryPageLocation {
+  const context = useContext(SecondaryPageLocationContext)
+  return context ?? window.location
+}
+
+function SecondaryPageLocationProvider({ url, children }: { url: string; children: ReactNode }) {
+  const value = useMemo(() => {
+    const parsed = new URL(url, window.location.origin)
+    return { pathname: parsed.pathname, search: parsed.search, hash: parsed.hash }
+  }, [url])
+  return (
+    <SecondaryPageLocationContext.Provider value={value}>
+      {children}
+    </SecondaryPageLocationContext.Provider>
+  )
 }
 
 export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
@@ -86,8 +137,23 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
   const bottomBarOffset = bottomBarHidden ? '0px' : 'calc(env(safe-area-inset-bottom) + 3rem)'
   const { isSmallScreen, isLargeScreen } = useScreenSize()
   const { themeSetting } = useTheme()
-  const { enableSingleColumnLayout, sidebarCollapse } = useUserPreferences()
+  const { enableSingleColumnLayout, enableDeckLayout, sidebarCollapse } = useUserPreferences()
+  const { addColumn } = useDeck()
+  const stripRef = useRef<HTMLDivElement>(null)
+  const { width: mainColumnWidth, setNode: setMainColumnNode } = useElementWidth()
   const ignorePopStateRef = useRef(false)
+  const stateRef = useRef({
+    currentPrimaryPage,
+    secondaryStack,
+    enableSingleColumnLayout,
+    enableDeckLayout
+  })
+  stateRef.current = {
+    currentPrimaryPage,
+    secondaryStack,
+    enableSingleColumnLayout,
+    enableDeckLayout
+  }
 
   useEffect(() => {
     if (isSmallScreen) return
@@ -183,7 +249,9 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
 
         // Go forward
         if (currentIndex === undefined || state.index > currentIndex) {
-          const { newStack } = pushNewPageToStack(pre, state.url, maxStackSize)
+          // Keep the entry's own index: after the stack was cleared, entries further
+          // back in history still carry lower ones.
+          const { newStack } = pushNewPageToStack(pre, state.url, maxStackSize, state.index)
           return newStack
         }
 
@@ -229,47 +297,8 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
     }
   }, [])
 
-  const navigatePrimaryPage = (page: TPrimaryPageName, props?: any) => {
-    if (!PRIMARY_PAGE_MAP[page]) return
-    const needScrollToTop = page === currentPrimaryPage
-    setPrimaryPages((prev) => {
-      const exists = prev.find((p) => p.name === page)
-      if (exists && props) {
-        exists.props = props
-        return [...prev]
-      } else if (!exists) {
-        return [...prev, { name: page, element: PRIMARY_PAGE_MAP[page], props }]
-      }
-      return prev
-    })
-    setCurrentPrimaryPage(page)
-    if (needScrollToTop) {
-      PRIMARY_PAGE_REF_MAP[page].current?.scrollToTop('smooth')
-    }
-    if (enableSingleColumnLayout) {
-      clearSecondaryPages()
-    }
-  }
-
-  const pushSecondaryPage = (url: string, index?: number) => {
-    setSecondaryStack((prevStack) => {
-      if (isCurrentPage(prevStack, url)) {
-        const currentItem = prevStack[prevStack.length - 1]
-        if (currentItem?.ref?.current) {
-          currentItem.ref.current.scrollToTop('instant')
-        }
-        return prevStack
-      }
-
-      const { newStack, newItem } = pushNewPageToStack(prevStack, url, maxStackSize, index)
-      if (newItem) {
-        window.history.pushState({ index: newItem.index, url }, '', url)
-      }
-      return newStack
-    })
-  }
-
-  const popSecondaryPage = (delta = -1) => {
+  const popSecondaryPage = useCallback((delta = -1) => {
+    const { secondaryStack } = stateRef.current
     if (secondaryStack.length <= -delta) {
       // back to home page
       window.history.replaceState(null, '', '/')
@@ -277,18 +306,91 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
     } else {
       window.history.go(delta)
     }
-  }
+  }, [])
 
-  const clearSecondaryPages = () => {
+  const clearSecondaryPages = useCallback(() => {
+    const { secondaryStack } = stateRef.current
     if (secondaryStack.length === 0) return
     popSecondaryPage(-secondaryStack.length)
+  }, [popSecondaryPage])
+
+  // Global navigation renders into the main column, which leads the deck strip.
+  // Offset 0 is its inline start in both writing directions.
+  const revealMainColumn = useCallback(() => {
+    if (!stateRef.current.enableDeckLayout) return
+    stripRef.current?.scrollTo({ left: 0, behavior: 'smooth' })
+  }, [])
+
+  const navigatePrimaryPage = useCallback(
+    (page: TPrimaryPageName, props?: any) => {
+      if (!PRIMARY_PAGE_MAP[page]) return
+      const { currentPrimaryPage, enableSingleColumnLayout, enableDeckLayout } = stateRef.current
+      const needScrollToTop = page === currentPrimaryPage
+      setPrimaryPages((prev) => {
+        const exists = prev.find((p) => p.name === page)
+        if (exists && props) {
+          exists.props = props
+          return [...prev]
+        } else if (!exists) {
+          return [...prev, { name: page, element: PRIMARY_PAGE_MAP[page], props }]
+        }
+        return prev
+      })
+      setCurrentPrimaryPage(page)
+      if (needScrollToTop) {
+        PRIMARY_PAGE_REF_MAP[page].current?.scrollToTop('smooth')
+      }
+      if (enableSingleColumnLayout || enableDeckLayout) {
+        clearSecondaryPages()
+      }
+      revealMainColumn()
+    },
+    [clearSecondaryPages, revealMainColumn]
+  )
+
+  const pushSecondaryPage = useCallback(
+    (url: string, index?: number) => {
+      revealMainColumn()
+      setSecondaryStack((prevStack) => {
+        if (isCurrentPage(prevStack, url)) {
+          const currentItem = prevStack[prevStack.length - 1]
+          if (currentItem?.ref?.current) {
+            currentItem.ref.current.scrollToTop('instant')
+          }
+          return prevStack
+        }
+
+        const { newStack, newItem } = pushNewPageToStack(prevStack, url, maxStackSize, index)
+        if (newItem) {
+          window.history.pushState({ index: newItem.index, url }, '', url)
+        }
+        return newStack
+      })
+    },
+    [maxStackSize, revealMainColumn]
+  )
+
+  const handleAddColumn = () => {
+    addColumn()
+    // Scroll the strip to its end once the new column has rendered.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const strip = stripRef.current
+        if (!strip) return
+        const maxScroll = strip.scrollWidth - strip.clientWidth
+        const isRtl = getComputedStyle(strip).direction === 'rtl'
+        strip.scrollTo({ left: isRtl ? -maxScroll : maxScroll, behavior: 'smooth' })
+      })
+    })
   }
 
   const isWideSecondaryArticleEditor =
     !enableSingleColumnLayout &&
+    !enableDeckLayout &&
     isLargeScreen &&
     /^\/articles\/(?:new|[^/]+\/edit)(?:[?#]|$)/.test(secondaryStack.at(-1)?.url ?? '')
-  const primaryVisible = !enableSingleColumnLayout || secondaryStack.length === 0
+  const primaryVisible =
+    secondaryStack.length === 0 || (!enableSingleColumnLayout && !enableDeckLayout)
   const panelClassName = !enableSingleColumnLayout
     ? cn(
         'bg-background relative overflow-hidden',
@@ -296,8 +398,27 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
       )
     : undefined
 
+  const primaryPageContextValue = useMemo(
+    () => ({
+      navigate: navigatePrimaryPage,
+      current: currentPrimaryPage,
+      display: primaryVisible && !isWideSecondaryArticleEditor
+    }),
+    [navigatePrimaryPage, currentPrimaryPage, primaryVisible, isWideSecondaryArticleEditor]
+  )
+
+  const secondaryPageContextValue = useMemo(
+    () => ({
+      push: pushSecondaryPage,
+      pop: popSecondaryPage,
+      currentIndex: secondaryStack.length ? secondaryStack[secondaryStack.length - 1].index : 0
+    }),
+    [pushSecondaryPage, popSecondaryPage, secondaryStack]
+  )
+
   // Keep providers, panels and page wrappers in the same tree positions in every mode.
   // Reparenting a cached React element still remounts it and loses its local state.
+
   useNativeNavigation(secondaryStack.length > 0, (path) => {
     const url = new URL(path, window.location.origin)
     if (url.pathname !== '/') {
@@ -313,20 +434,8 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
   })
 
   return (
-    <PrimaryPageContext.Provider
-      value={{
-        navigate: navigatePrimaryPage,
-        current: currentPrimaryPage,
-        display: primaryVisible && !isWideSecondaryArticleEditor
-      }}
-    >
-      <SecondaryPageContext.Provider
-        value={{
-          push: pushSecondaryPage,
-          pop: popSecondaryPage,
-          currentIndex: secondaryStack.length ? secondaryStack[secondaryStack.length - 1].index : 0
-        }}
-      >
+    <PrimaryPageContext.Provider value={primaryPageContextValue}>
+      <SecondaryPageContext.Provider value={secondaryPageContextValue}>
         <CurrentRelaysProvider>
           <NotificationProvider>
             <div
@@ -343,7 +452,8 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
               <div
                 className={cn(
                   'w-full',
-                  !enableSingleColumnLayout && 'bg-surface-background flex h-(--vh) max-w-[1920px]',
+                  !enableSingleColumnLayout && 'bg-surface-background flex h-(--vh)',
+                  !enableSingleColumnLayout && !enableDeckLayout && 'max-w-[1920px]',
                   enableSingleColumnLayout && !isSmallScreen && 'wide:justify-around flex'
                 )}
               >
@@ -371,58 +481,89 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                   )}
                 />
                 <div
+                  ref={stripRef}
                   className={cn(
-                    !enableSingleColumnLayout && 'grid w-full min-w-0 grid-cols-2',
-                    !enableSingleColumnLayout && themeSetting !== 'pure-black' && 'gap-2 py-2 pe-2',
-                    enableSingleColumnLayout &&
-                      !isSmallScreen &&
-                      'bg-background wide:w-[640px] wide:flex-auto wide:shrink-0 min-h-screen w-0 flex-1 border-x'
+                    !enableSingleColumnLayout && 'flex min-w-0 flex-1',
+                    enableDeckLayout && 'overflow-x-auto',
+                    enableDeckLayout && themeSetting !== 'pure-black' && 'gap-2 py-2 pe-2',
+                    enableSingleColumnLayout && 'contents'
                   )}
                 >
-                  <div
-                    id="primary-page-panel"
-                    className={cn(
-                      panelClassName,
-                      !enableSingleColumnLayout && themeSetting !== 'pure-black' && 'shadow-lg'
-                    )}
-                    style={{ display: primaryVisible ? undefined : 'none' }}
+                  <ColumnLayoutProvider
+                    narrow={enableDeckLayout ? mainColumnWidth < NARROW_COLUMN_WIDTH : null}
                   >
-                    {primaryPages.map(({ name, element, props }) => (
+                    <div
+                      ref={setMainColumnNode}
+                      className={cn(
+                        !enableSingleColumnLayout &&
+                          !enableDeckLayout &&
+                          'grid w-full min-w-0 grid-cols-2',
+                        !enableSingleColumnLayout &&
+                          !enableDeckLayout &&
+                          themeSetting !== 'pure-black' &&
+                          'gap-2 py-2 pe-2',
+                        enableDeckLayout && 'h-full max-w-[640px] min-w-[360px] flex-1 basis-0',
+                        enableSingleColumnLayout &&
+                          !isSmallScreen &&
+                          'bg-background wide:w-[640px] wide:flex-auto wide:shrink-0 min-h-screen w-0 flex-1 border-x'
+                      )}
+                    >
                       <div
-                        key={name}
-                        className={cn(!enableSingleColumnLayout && 'h-full w-full')}
-                        style={{ display: currentPrimaryPage === name ? 'block' : 'none' }}
+                        id="primary-page-panel"
+                        className={cn(
+                          panelClassName,
+                          !enableSingleColumnLayout && themeSetting !== 'pure-black' && 'shadow-lg',
+                          enableDeckLayout && 'h-full w-full'
+                        )}
+                        style={{ display: primaryVisible ? undefined : 'none' }}
                       >
-                        {props ? cloneElement(element as React.ReactElement, props) : element}
+                        {primaryPages.map(({ name, element, props }) => (
+                          <div
+                            key={name}
+                            className={cn(!enableSingleColumnLayout && 'h-full w-full')}
+                            style={{ display: currentPrimaryPage === name ? 'block' : 'none' }}
+                          >
+                            {props ? cloneElement(element as React.ReactElement, props) : element}
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                  <div
-                    id="secondary-page-panel"
-                    className={cn(
-                      panelClassName,
-                      !enableSingleColumnLayout && secondaryStack.length === 0 && 'bg-surface',
-                      !enableSingleColumnLayout &&
-                        themeSetting !== 'pure-black' &&
-                        secondaryStack.length > 0 &&
-                        'shadow-lg'
-                    )}
-                    style={{
-                      display:
-                        enableSingleColumnLayout && !secondaryStack.length ? 'none' : undefined
-                    }}
-                  >
-                    {secondaryStack.map((item, index) => (
                       <div
-                        key={item.index}
-                        className={cn(!enableSingleColumnLayout && 'h-full w-full')}
-                        style={{ display: index === secondaryStack.length - 1 ? 'block' : 'none' }}
+                        id="secondary-page-panel"
+                        className={cn(
+                          panelClassName,
+                          !enableSingleColumnLayout && secondaryStack.length === 0 && 'bg-surface',
+                          !enableSingleColumnLayout &&
+                            themeSetting !== 'pure-black' &&
+                            secondaryStack.length > 0 &&
+                            'shadow-lg',
+                          enableDeckLayout && 'h-full w-full'
+                        )}
+                        style={{
+                          display:
+                            (enableSingleColumnLayout || enableDeckLayout) && !secondaryStack.length
+                              ? 'none'
+                              : undefined
+                        }}
                       >
-                        {item.element}
+                        {secondaryStack.map((item, index) => (
+                          <div
+                            key={item.index}
+                            className={cn(!enableSingleColumnLayout && 'h-full w-full')}
+                            style={{
+                              display: index === secondaryStack.length - 1 ? 'block' : 'none'
+                            }}
+                          >
+                            <SecondaryPageLocationProvider url={item.url}>
+                              {item.element}
+                            </SecondaryPageLocationProvider>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  </ColumnLayoutProvider>
+                  {enableDeckLayout && <DeckColumns />}
                 </div>
+                {enableDeckLayout && <DeckControls onAddColumn={handleAddColumn} />}
                 <div
                   className={cn(
                     enableSingleColumnLayout && !isSmallScreen
@@ -450,6 +591,87 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
         </CurrentRelaysProvider>
       </SecondaryPageContext.Provider>
     </PrimaryPageContext.Provider>
+  )
+}
+
+/**
+ * Gives one deck column its own in-memory secondary-page stack. Note clicks,
+ * SecondaryPageLinks and back buttons inside the column act on this stack only;
+ * it never touches window.history.
+ */
+export function ColumnStackHost({
+  children,
+  maxStackSize = 5
+}: {
+  children: ReactNode
+  maxStackSize?: number
+}) {
+  const [stack, setStack] = useState<TStackItem[]>([])
+
+  const push = useCallback(
+    (url: string) => {
+      setStack((prevStack) => {
+        if (isCurrentPage(prevStack, url)) {
+          const currentItem = prevStack[prevStack.length - 1]
+          currentItem?.ref?.current?.scrollToTop('instant')
+          return prevStack
+        }
+
+        const { newStack } = pushNewPageToStack(prevStack, url, maxStackSize)
+        return newStack
+      })
+    },
+    [maxStackSize]
+  )
+
+  const pop = useCallback(() => {
+    setStack((prevStack) => {
+      const newStack = prevStack.slice(0, -1)
+      const topItem = newStack[newStack.length - 1]
+      if (topItem && !topItem.element) {
+        // The eldest cached elements are evicted beyond maxStackSize; rebuild the
+        // page when it becomes the top again, like the global popstate handler.
+        const { element, ref, hideBottomBar } = findAndCloneElement(topItem.url, topItem.index)
+        if (element) {
+          newStack[newStack.length - 1] = {
+            ...topItem,
+            element,
+            ref,
+            hideBottomBar: hideBottomBar ?? false
+          }
+        }
+      }
+      return newStack
+    })
+  }, [])
+
+  const currentIndex = stack.length ? stack[stack.length - 1].index : 0
+  const secondaryPageContextValue = useMemo(
+    () => ({ push, pop, currentIndex }),
+    [push, pop, currentIndex]
+  )
+  const isEmpty = stack.length === 0
+  const columnStackContextValue = useMemo(() => ({ isEmpty }), [isEmpty])
+
+  return (
+    <SecondaryPageContext.Provider value={secondaryPageContextValue}>
+      <ColumnStackContext.Provider value={columnStackContextValue}>
+        <div className="h-full w-full" style={{ display: isEmpty ? undefined : 'none' }}>
+          {children}
+        </div>
+        {stack.map((item, index) => (
+          <div
+            key={item.index}
+            className="h-full w-full"
+            style={{ display: index === stack.length - 1 ? 'block' : 'none' }}
+          >
+            <SecondaryPageLocationProvider url={item.url}>
+              {item.element}
+            </SecondaryPageLocationProvider>
+          </div>
+        ))}
+      </ColumnStackContext.Provider>
+    </SecondaryPageContext.Provider>
   )
 }
 

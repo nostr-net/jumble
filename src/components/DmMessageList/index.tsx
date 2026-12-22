@@ -286,18 +286,11 @@ export default function DmMessageList({
   }, [messages])
 
   useEffect(() => {
-    if (!pubkey) return
+    if (!pubkey || !active) return
 
-    if (active) {
-      dmService.setActiveConversation(pubkey, otherPubkey)
-      dmService.markConversationAsRead(pubkey, otherPubkey)
-    } else {
-      dmService.clearActiveConversation(pubkey, otherPubkey)
-    }
-
-    return () => {
-      dmService.clearActiveConversation(pubkey, otherPubkey)
-    }
+    const release = dmService.activateConversation(pubkey, otherPubkey)
+    dmService.markConversationAsRead(pubkey, otherPubkey)
+    return release
   }, [pubkey, otherPubkey, active])
 
   useEffect(() => {

@@ -3,11 +3,15 @@ import type { IRelay, IRelayPool, TSubCloser } from '@/types/relay-pool'
 import { isAuthRequiredReason, isTransportFailure, type RelayObserver } from './relay-observation'
 
 export const RELAY_SUBSCRIPTION_EOSE_TIMEOUT = 10_000
+// Bounds the drain at the read deadline. Longer than the verifier's 5s watchdog,
+// which guarantees that a stalled worker still settles its events.
+export const RELAY_SUBSCRIPTION_DRAIN_TIMEOUT = 6_000
 
 type RelaySubscriptionHandlers = {
   observe?: RelayObserver
   onevent?: (event: NEvent) => void
-  oneose?: (eosed: boolean) => void
+  /** `receivedAt` (ms) is the latest time a relay completed its initial read. */
+  oneose?: (eosed: boolean, receivedAt: number) => void
   onReadComplete?: (url: string) => void
   onclose?: (url: string, reason: string) => void
   onAllClose?: (reasons: string[]) => void
@@ -27,6 +31,9 @@ type RelayState = {
   closed: boolean
   hasAuthed: boolean
   eoseTimer?: ReturnType<typeof setTimeout>
+  settleDrain?: () => void
+  /** The currently attached REQ, if any. */
+  sub?: TSubCloser
 }
 
 /**
@@ -49,15 +56,31 @@ export function subscribeRelays(
   const closeReasons: string[] = []
   let eosedCount = 0
   let closedCount = 0
+  let lastEoseAt = 0
   let closedByCaller = false
 
-  const settleEose = (state: RelayState) => {
+  const settleEose = (state: RelayState, receivedAt = Date.now()) => {
     if (closedByCaller || state.eosed) return
     state.eosed = true
     if (state.eoseTimer) clearTimeout(state.eoseTimer)
     state.eoseTimer = undefined
     eosedCount++
-    handlers.oneose?.(eosedCount >= startedCount)
+    lastEoseAt = Math.max(lastEoseAt, receivedAt)
+    handlers.oneose?.(eosedCount >= startedCount, lastEoseAt)
+  }
+
+  // Events received before the deadline may still be verifying or crossing IPC.
+  // Deliver those first; anything that arrives later is no longer initial data.
+  const settleAtDeadline = (state: RelayState) => {
+    const deadline = Date.now()
+    state.eoseTimer = undefined
+    if (!state.sub?.drain) {
+      settleEose(state, deadline)
+      return
+    }
+    state.settleDrain = () => settleEose(state, deadline)
+    state.eoseTimer = setTimeout(state.settleDrain, RELAY_SUBSCRIPTION_DRAIN_TIMEOUT)
+    state.sub.drain()
   }
 
   const settleClose = (url: string, state: RelayState, reason: string) => {
@@ -129,13 +152,15 @@ export function subscribeRelays(
         receivedEvent: handlers.receivedEvent,
         alreadyHaveEvent: handlers.alreadyHaveEvent,
         onevent: handlers.onevent,
-        oneose: (complete) => {
+        oneose: (complete, receivedAt) => {
           if (complete && !closedByCaller && !state.eosed) handlers.onReadComplete?.(url)
           state.readCompleted = true
-          settleEose(state)
+          settleEose(state, receivedAt)
         },
-        onclose: (reason: string) => {
+        ondrained: () => state.settleDrain?.(),
+        onclose: (reason: string, receivedAt) => {
           if (closedByCaller || state.closed || state.authPending) return
+          state.sub = undefined
 
           if (isAuthRequiredReason(reason) && !state.hasAuthed) {
             const authenticate = handlers.getAuthenticator?.()
@@ -175,13 +200,17 @@ export function subscribeRelays(
           // A relay that terminates its REQ cannot emit EOSE afterward. Count
           // the terminal close as completion so mixed EOSE/CLOSED outcomes do
           // not leave the aggregate request pending forever.
-          settleEose(state)
+          settleEose(state, receivedAt)
           settleClose(url, state, reason)
         },
         eoseTimeout: RELAY_SUBSCRIPTION_EOSE_TIMEOUT
       })
-      if (closedByCaller) sub.close()
-      else subscriptions.push(sub)
+      if (closedByCaller) {
+        sub.close()
+      } else {
+        subscriptions.push(sub)
+        if (!state.closed && !state.authPending) state.sub = sub
+      }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       settleEose(state)
@@ -203,7 +232,7 @@ export function subscribeRelays(
     state.eoseTimer = setTimeout(() => {
       if (Date.now() - scheduledAt < RELAY_SUBSCRIPTION_EOSE_TIMEOUT * 1.5)
         recordTimeout(url, state)
-      settleEose(state)
+      settleAtDeadline(state)
     }, RELAY_SUBSCRIPTION_EOSE_TIMEOUT)
     states.set(url, state)
     void startSub(url, state)
@@ -213,7 +242,7 @@ export function subscribeRelays(
   // caller can store the returned closer before its EOSE callback runs.
   if (startedCount === 0) {
     queueMicrotask(() => {
-      if (!closedByCaller) handlers.oneose?.(true)
+      if (!closedByCaller) handlers.oneose?.(true, Date.now())
     })
   }
 

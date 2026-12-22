@@ -35,10 +35,7 @@ class FakePhysicalRelay {
     return 'authenticated'
   }
 
-  subscribe(
-    filters: Parameters<AbstractRelay['subscribe']>[0],
-    handlers: PhysicalHandlers
-  ) {
+  subscribe(filters: Parameters<AbstractRelay['subscribe']>[0], handlers: PhysicalHandlers) {
     const subscription = { filters, handlers, closed: false }
     this.subscriptions.push(subscription)
     return {
@@ -175,9 +172,7 @@ describe('ManagedRelay', () => {
     await waitForSubscription(instances[1])
 
     expect(instances).toHaveLength(2)
-    expect(instances[1].subscriptions[0].filters).toEqual([
-      { kinds: [1059], '#p': ['recipient'] }
-    ])
+    expect(instances[1].subscriptions[0].filters).toEqual([{ kinds: [1059], '#p': ['recipient'] }])
     sub.close()
   })
 
@@ -194,12 +189,87 @@ describe('ManagedRelay', () => {
     expect(instances[1].subscriptions[0].filters).toEqual([{ kinds: [1] }])
     sub.close()
   })
+
+  it('keeps an auth-challenged socket through the AUTH and replacement REQ handoff', async () => {
+    const { relay, instances } = createRelay()
+    relay.subscribe([{ kinds: [1] }], {})
+    await flushPromises()
+    instances[0].subscriptions[0].handlers.onclose?.('auth-required: sign in')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(relay.connected).toBe(true)
+
+    await relay.auth(async () => ({}) as never)
+    await vi.advanceTimersByTimeAsync(100)
+    relay.subscribe([{ kinds: [1] }], {}).close()
+    expect(instances).toHaveLength(1)
+    expect(instances[0].subscriptions).toHaveLength(2)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(relay.connected).toBe(false)
+  })
+
+  it('does not reopen a terminal REQ while its last events are being verified', async () => {
+    let verified!: (valid: boolean) => void
+    const verification = new Promise<boolean>((resolve) => {
+      verified = resolve
+    })
+    const { relay, instances } = createRelay({ verify: () => verification })
+    const onevent = vi.fn()
+    const onclose = vi.fn()
+    relay.subscribe([{ kinds: [1] }], { onevent, onclose })
+    const live = relay.subscribe([{ kinds: [2] }], {})
+    await flushPromises()
+    const terminal = instances[0].subscriptions.find(({ filters }) => filters[0].kinds?.[0] === 1)!
+    terminal.handlers.onevent?.({ id: 'a' } as never)
+    terminal.closed = true
+    terminal.handlers.onclose?.('error: too many')
+    instances[0].drop()
+    await vi.advanceTimersByTimeAsync(0)
+    await waitForSubscription(instances[1])
+
+    expect(instances[1].subscriptions[0].filters).toEqual([{ kinds: [2] }])
+    verified(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onevent).toHaveBeenCalledOnce()
+    expect(onclose).toHaveBeenCalledOnce()
+    live.close()
+  })
+
+  it('drains pending verification in order and reports when EOSE was received', async () => {
+    let verified!: (valid: boolean) => void
+    const verification = new Promise<boolean>((resolve) => {
+      verified = resolve
+    })
+    const { relay, instances } = createRelay({ verify: () => verification })
+    const calls: unknown[] = []
+    const sub = relay.subscribe([{ kinds: [1] }], {
+      onevent: () => calls.push('event'),
+      ondrained: () => calls.push('drained'),
+      oneose: (_complete, at) => calls.push(at)
+    })
+    await flushPromises()
+    instances[0].subscriptions[0].handlers.onevent?.({ id: 'a' } as never)
+    sub.drain?.()
+    const receivedAt = Date.now()
+    instances[0].emitEose()
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(calls).toEqual([])
+    verified(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls).toEqual(['event', 'drained', receivedAt])
+    sub.close()
+  })
 })
 
 function createRelay({
   connectionFailures = 0,
-  onIdle
-}: { connectionFailures?: number; onIdle?: () => void } = {}) {
+  onIdle,
+  verify
+}: {
+  connectionFailures?: number
+  onIdle?: () => void
+  verify?: () => Promise<boolean>
+} = {}) {
   const instances: FakePhysicalRelay[] = []
   let failuresRemaining = connectionFailures
   const relay = new ManagedRelay(
@@ -212,7 +282,9 @@ function createRelay({
       return physical as unknown as AbstractRelay
     },
     () => undefined,
-    onIdle
+    onIdle,
+    undefined,
+    verify
   )
   return { relay, instances }
 }

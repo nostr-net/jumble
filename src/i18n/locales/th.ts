@@ -1318,6 +1318,15 @@ export default {
     'Could not update saved commands': 'อัปเดตคำสั่งที่บันทึกไว้ไม่ได้',
     'Computing proof of work may take a long time.': 'การคำนวณหลักฐานการทำงานอาจใช้เวลานาน',
     'Copy magnet link': 'คัดลอกลิงก์ Magnet',
-    '{{count}} files': '{{count}} ไฟล์'
+    '{{count}} files': '{{count}} ไฟล์',
+    Hashtags: 'แฮชแท็ก',
+    'Enter hashtag...': 'ป้อนแฮชแท็ก...',
+    Deck: 'เด็ค',
+    'Add column': 'เพิ่มคอลัมน์',
+    'Remove column': 'ลบคอลัมน์',
+    Decks: 'เด็คทั้งหมด',
+    'New deck': 'เด็คใหม่',
+    'Enter deck name': 'ป้อนชื่อเด็ค',
+    'Delete deck "{{name}}"?': 'ลบเด็ค "{{name}}" หรือไม่?'
   }
 }

@@ -30,7 +30,7 @@ import { usePageActive } from '@/providers/PageActiveProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import storage from '@/services/local-storage.service'
-import longFormDraftService from '@/services/long-form-draft.service'
+import longFormDraftService, { LongFormDraftSession } from '@/services/long-form-draft.service'
 import { TLongFormDraft } from '@/types/long-form-draft'
 import dayjs from 'dayjs'
 import {
@@ -97,16 +97,6 @@ function createEmptyDraft(): TLongFormDraft {
   }
 }
 
-function hasDraftContent(draft: TLongFormDraft) {
-  return Boolean(
-    draft.title.trim() ||
-    draft.summary.trim() ||
-    draft.image.trim() ||
-    draft.tags.length ||
-    draft.content.trim()
-  )
-}
-
 function firstEditableDraft(pubkey: string, drafts: TLongFormDraft[]): TLongFormDraft {
   return (
     drafts.find((draft) => !longFormDraftService.isPublishing(pubkey, draft.identifier)) ??
@@ -125,6 +115,20 @@ function useAutoResizeTextarea(ref: RefObject<HTMLTextAreaElement | null>, value
       scrollTextareaCaretIntoView(textarea)
     }
   }, [ref, value])
+
+  // Column and window resizes rewrap the text without changing the value.
+  useLayoutEffect(() => {
+    const textarea = ref.current
+    if (!textarea) return
+    let width = textarea.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (textarea.clientWidth === width) return
+      width = textarea.clientWidth
+      autoResizeTextarea(textarea)
+    })
+    observer.observe(textarea)
+    return () => observer.disconnect()
+  }, [ref])
 }
 
 const LongFormEditorPage = forwardRef(function LongFormEditorPage(
@@ -157,6 +161,7 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
   const [canCancelPublish, setCanCancelPublish] = useState(false)
   const publishingAttempt = useRef<PublishAttempt | undefined>(undefined)
   const editorSession = useRef(0)
+  const [draftSession] = useState(() => new LongFormDraftSession())
   const currentPubkey = useRef(pubkey)
   currentPubkey.current = pubkey
   const handledDraftBoxRequest = useRef<typeof draftBoxRequest>(undefined)
@@ -174,21 +179,13 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
   const previewIdRef = useRef('0'.repeat(64))
   const handledEditEventRef = useRef<Event | undefined>(undefined)
   const pendingDraftRef = useRef<{ pubkey: string; draft: TLongFormDraft } | undefined>(undefined)
-  const publishedDraftRef = useRef<{ pubkey: string; identifier: string } | undefined>(undefined)
   pendingDraftRef.current = pubkey && loadedPubkey === pubkey ? { pubkey, draft } : undefined
   useLayoutEffect(
     () => () => {
       // Layout changes remount the editor. Flush before the replacement reads
       // storage, including input still inside the autosave debounce window.
       const pending = pendingDraftRef.current
-      if (
-        !pending ||
-        (pending.pubkey === publishedDraftRef.current?.pubkey &&
-          pending.draft.identifier === publishedDraftRef.current.identifier)
-      )
-        return
-      if (hasDraftContent(pending.draft)) longFormDraftService.save(pending.pubkey, pending.draft)
-      else longFormDraftService.delete(pending.pubkey, pending.draft.identifier)
+      if (pending) draftSession.persist(pending.pubkey, pending.draft)
     },
     []
   )
@@ -213,8 +210,8 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
     setDraftPickerOpen(true)
   }, [active, draftBoxRequest, loadedPubkey, pubkey])
 
-  const { enableSingleColumnLayout } = useUserPreferences()
-  const showSecondScreenPreview = isLargeScreen && !enableSingleColumnLayout
+  const { enableSingleColumnLayout, enableDeckLayout } = useUserPreferences()
+  const showSecondScreenPreview = isLargeScreen && !enableSingleColumnLayout && !enableDeckLayout
   const { changeTab: changeEditorTab, prepareTabChange } = usePreviewTabPosition(
     textareaRef,
     singlePreviewRef,
@@ -230,6 +227,14 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
   )
   const EditorLayout = isSecondaryEditor ? SecondaryPageLayout : PrimaryPageLayout
 
+  const openDraft = useCallback(
+    (pubkey: string, nextDraft: TLongFormDraft) => {
+      draftSession.open(pubkey, nextDraft)
+      setDraft(nextDraft)
+    },
+    [draftSession]
+  )
+
   useEffect(() => {
     if (!pubkey) {
       setLoadedPubkey(undefined)
@@ -239,7 +244,7 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
     }
     const savedDrafts = longFormDraftService.list(pubkey)
     setDrafts(savedDrafts)
-    setDraft(firstEditableDraft(pubkey, savedDrafts))
+    openDraft(pubkey, firstEditableDraft(pubkey, savedDrafts))
     setLoadedPubkey(pubkey)
     setSaveState('saved')
   }, [pubkey])
@@ -250,6 +255,18 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
     longFormDraftService.addEventListener('publish-change', refreshDrafts)
     return () => longFormDraftService.removeEventListener('publish-change', refreshDrafts)
   }, [pubkey])
+
+  // Another column or tab can edit the same draft; follow it while this editor has
+  // no edits of its own.
+  useEffect(() => {
+    if (!pubkey) return
+    return longFormDraftService.onChange(() => {
+      setDrafts(longFormDraftService.list(pubkey))
+      const shown = pendingDraftRef.current
+      const newer = shown && draftSession.pull(shown.pubkey, shown.draft)
+      if (newer) setDraft(newer)
+    })
+  }, [pubkey, draftSession])
 
   useEffect(() => {
     if (
@@ -266,9 +283,8 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
     )
       return
     handledEditEventRef.current = editEvent
-    if (hasDraftContent(draft)) longFormDraftService.save(pubkey, draft)
-    setDraft(longFormDraftService.startEditing(editEvent))
-    setDrafts(longFormDraftService.list(pubkey))
+    draftSession.persist(pubkey, draft)
+    openDraft(pubkey, longFormDraftService.startEditing(editEvent))
     setTagInput('')
     setTab('edit')
     setSaveState('saved')
@@ -279,14 +295,8 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
     if (!pubkey || loadedPubkey !== pubkey) return
     setSaveState('saving')
     const timeout = window.setTimeout(() => {
-      if (hasDraftContent(draft)) {
-        longFormDraftService.save(pubkey, { ...draft, updatedAt: Date.now() })
-        setDrafts(longFormDraftService.list(pubkey))
-      } else if (longFormDraftService.get(pubkey, draft.identifier) !== undefined) {
-        // Everything was erased — drop the draft instead of keeping an empty shell
-        longFormDraftService.delete(pubkey, draft.identifier)
-        setDrafts(longFormDraftService.list(pubkey))
-      }
+      const copy = draftSession.persist(pubkey, draft)
+      if (copy) setDraft(copy)
       setSaveState('saved')
     }, 500)
     return () => window.clearTimeout(timeout)
@@ -314,18 +324,10 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
   )
 
   const persistCurrentDraft = useCallback(() => {
-    if (!pubkey) return []
-    if (!longFormDraftService.isPublishing(pubkey, draft.identifier)) {
-      if (hasDraftContent(draft)) {
-        longFormDraftService.save(pubkey, { ...draft, updatedAt: Date.now() })
-      } else if (longFormDraftService.get(pubkey, draft.identifier) !== undefined) {
-        longFormDraftService.delete(pubkey, draft.identifier)
-      }
-    }
-    const savedDrafts = longFormDraftService.list(pubkey)
-    setDrafts(savedDrafts)
-    return savedDrafts
-  }, [draft, pubkey])
+    if (!pubkey || longFormDraftService.isPublishing(pubkey, draft.identifier)) return
+    const copy = draftSession.persist(pubkey, draft)
+    if (copy) setDraft(copy)
+  }, [draft, draftSession, pubkey])
 
   const openDraftPicker = useCallback(() => {
     persistCurrentDraft()
@@ -334,24 +336,25 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
 
   const startNewDraft = useCallback(() => {
     persistCurrentDraft()
-    setDraft(createEmptyDraft())
+    if (pubkey) openDraft(pubkey, createEmptyDraft())
+    else setDraft(createEmptyDraft())
     setTagInput('')
     setTab('edit')
     setSaveState('saved')
     setDraftPickerOpen(false)
-  }, [persistCurrentDraft])
+  }, [openDraft, persistCurrentDraft, pubkey])
 
   const selectDraft = useCallback(
     (selectedDraft: TLongFormDraft) => {
-      if (pubkey && longFormDraftService.isPublishing(pubkey, selectedDraft.identifier)) return
+      if (!pubkey || longFormDraftService.isPublishing(pubkey, selectedDraft.identifier)) return
       if (selectedDraft.identifier !== draft.identifier) persistCurrentDraft()
-      setDraft(selectedDraft)
+      openDraft(pubkey, longFormDraftService.get(pubkey, selectedDraft.identifier) ?? selectedDraft)
       setTagInput('')
       setTab('edit')
       setSaveState('saved')
       setDraftPickerOpen(false)
     },
-    [draft.identifier, persistCurrentDraft, pubkey]
+    [draft.identifier, openDraft, persistCurrentDraft, pubkey]
   )
 
   const deleteDraft = useCallback(
@@ -361,13 +364,13 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
       const remainingDrafts = longFormDraftService.list(pubkey)
       setDrafts(remainingDrafts)
       if (draft.identifier === identifier) {
-        setDraft(firstEditableDraft(pubkey, remainingDrafts))
+        openDraft(pubkey, firstEditableDraft(pubkey, remainingDrafts))
         setTagInput('')
         setTab('edit')
         setSaveState('saved')
       }
     },
-    [draft.identifier, pubkey]
+    [draft.identifier, openDraft, pubkey]
   )
 
   const addTags = useCallback(() => {
@@ -470,7 +473,18 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
     }
 
     if (longFormDraftService.isPublishing(pubkey, draft.identifier)) return
-    longFormDraftService.save(pubkey, draft)
+    const copy = draftSession.persist(pubkey, draft)
+    if (copy) {
+      // Another editor changed this draft; let the user choose which one to publish.
+      setDraft(copy)
+      setDraftPickerOpen(true)
+      return
+    }
+    if (longFormDraftService.getRevision(pubkey, draft.identifier) === undefined) {
+      longFormDraftService.save(pubkey, draft)
+      draftSession.open(pubkey, draft)
+    }
+    const publishedRevision = longFormDraftService.getRevision(pubkey, draft.identifier)
     const releaseDraft = longFormDraftService.reserveForPublish(pubkey, draft.identifier)
     if (!releaseDraft) return
     const session = editorSession.current
@@ -525,12 +539,14 @@ const LongFormEditorPage = forwardRef(function LongFormEditorPage(
             additionalRelayUrls: draft.additionalRelayUrls ?? []
           }
         )
-        publishedDraftRef.current = { pubkey, identifier: draft.identifier }
-        longFormDraftService.delete(pubkey, draft.identifier)
+        // Keep edits another editor saved while this version was being sent.
+        if (longFormDraftService.getRevision(pubkey, draft.identifier) === publishedRevision) {
+          longFormDraftService.delete(pubkey, draft.identifier)
+        }
         if (session !== editorSession.current) return
         const remainingDrafts = longFormDraftService.list(pubkey)
         setDrafts(remainingDrafts)
-        setDraft(firstEditableDraft(pubkey, remainingDrafts))
+        openDraft(pubkey, firstEditableDraft(pubkey, remainingDrafts))
         if (isSecondaryEditor) pop()
       })
       .finally(release)

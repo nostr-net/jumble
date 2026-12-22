@@ -1354,6 +1354,15 @@ export default {
     'Could not update saved commands': 'Nem sikerült frissíteni a mentett parancsokat',
     'Computing proof of work may take a long time.': 'A Proof of Work kiszámítása sokáig tarthat.',
     'Copy magnet link': 'Magnet hivatkozás másolása',
-    '{{count}} files': '{{count}} fájl'
+    '{{count}} files': '{{count}} fájl',
+    Hashtags: 'Címkék',
+    'Enter hashtag...': 'Adjon meg egy címkét...',
+    Deck: 'Deck',
+    'Add column': 'Oszlop hozzáadása',
+    'Remove column': 'Oszlop eltávolítása',
+    Decks: 'Deckek',
+    'New deck': 'Új deck',
+    'Enter deck name': 'Adja meg a deck nevét',
+    'Delete deck "{{name}}"?': 'Törli a(z) "{{name}}" decket?'
   }
 }

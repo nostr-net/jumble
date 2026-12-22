@@ -63,7 +63,9 @@ class DmService {
   private encryptionKeyChangedListeners = new Set<
     (result: TEncryptionKeyReconcileResult) => void
   >()
-  private activeConversationKey: string | null = null
+  // Conversation key -> one token per view showing it; deck columns can show
+  // several conversations, or the same one twice, at once.
+  private activeConversations = new Map<string, Set<symbol>>()
   private constructor() {}
 
   static getInstance(): DmService {
@@ -180,7 +182,7 @@ class DmService {
     this.encryptionKeyChangedListeners.clear()
     this.syncRequestsByClientPubkey.clear()
     this.respondedSyncRequestClientPubkeys.clear()
-    this.activeConversationKey = null
+    this.activeConversations.clear()
     this.currentAccountPubkey = null
   }
 
@@ -1288,19 +1290,23 @@ class DmService {
     }
   }
 
-  setActiveConversation(accountPubkey: string, otherPubkey: string): void {
-    this.activeConversationKey = this.getConversationKey(accountPubkey, otherPubkey)
-  }
-
-  clearActiveConversation(accountPubkey: string, otherPubkey: string): void {
+  /** Marks a conversation as visible in one view until the returned release runs. */
+  activateConversation(accountPubkey: string, otherPubkey: string): () => void {
     const key = this.getConversationKey(accountPubkey, otherPubkey)
-    if (this.activeConversationKey === key) {
-      this.activeConversationKey = null
+    const views = this.activeConversations.get(key) ?? new Set<symbol>()
+    const view = Symbol(key)
+    views.add(view)
+    this.activeConversations.set(key, views)
+    return () => {
+      views.delete(view)
+      if (!views.size && this.activeConversations.get(key) === views) {
+        this.activeConversations.delete(key)
+      }
     }
   }
 
   isActiveConversation(accountPubkey: string, otherPubkey: string): boolean {
-    return this.activeConversationKey === this.getConversationKey(accountPubkey, otherPubkey)
+    return this.activeConversations.has(this.getConversationKey(accountPubkey, otherPubkey))
   }
 
   getConversationKey(accountPubkey: string, otherPubkey: string): string {
@@ -1470,7 +1476,7 @@ class DmService {
     }
 
     const lastReadTime = storage.getLastReadDmTime(accountPubkey, otherPubkey)
-    const isActive = this.activeConversationKey === conversationKey
+    const isActive = this.activeConversations.has(conversationKey)
     const isUnread =
       !isActive && message.senderPubkey !== accountPubkey && message.createdAt > lastReadTime
 

@@ -93,6 +93,7 @@ const UserAggregationList = forwardRef<
     const [loading, setLoading] = useState(true)
     const [showLoadingBar, setShowLoadingBar] = useState(true)
     const [refreshCount, setRefreshCount] = useState(0)
+    const handledRefreshCountRef = useRef(0)
     const [showCount, setShowCount] = useState(SHOW_COUNT)
     const [hasMore, setHasMore] = useState(true)
     const feedId = useMemo(() => {
@@ -178,6 +179,8 @@ const UserAggregationList = forwardRef<
           })
         )
 
+        const forceRefresh = handledRefreshCountRef.current !== refreshCount
+        handledRefreshCountRef.current = refreshCount
         const { closer, timelineKey } = await client.subscribeTimeline(
           preprocessedSubRequests,
           {
@@ -212,7 +215,8 @@ const UserAggregationList = forwardRef<
           {
             startLogin,
             needSort: !areAlgoRelays,
-            needSaveToDb: isPubkeyFeed
+            needSaveToDb: isPubkeyFeed,
+            forceRefresh
           }
         )
         setTimelineKey(timelineKey)

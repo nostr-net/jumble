@@ -26,6 +26,19 @@ const imageMessage = {
   decryptedRumor: { kind: ExtendedKind.RUMOR_FILE, tags: [['file-type', 'image/png']] }
 } as TDmMessage
 
+it('tracks every visible DM conversation independently', () => {
+  const releaseBob = dmService.activateConversation('alice', 'bob')
+  const releaseBobAgain = dmService.activateConversation('alice', 'bob')
+  const releaseCarol = dmService.activateConversation('alice', 'carol')
+  releaseCarol()
+  expect(dmService.isActiveConversation('alice', 'carol')).toBe(false)
+  releaseBob()
+  releaseBob()
+  expect(dmService.isActiveConversation('alice', 'bob')).toBe(true)
+  releaseBobAgain()
+  expect(dmService.isActiveConversation('alice', 'bob')).toBe(false)
+})
+
 describe('DM reply previews', () => {
   const subscriptions = new Set<() => void>()
   const cleanups: (() => void)[] = []

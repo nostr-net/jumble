@@ -3,7 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { isRepostEvent, useFetchEvent, useRepostTarget } from '@/hooks'
 import { cn } from '@/lib/utils'
 import { Event } from 'nostr-tools'
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { Ref, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import ClientSelect from '../ClientSelect'
 import MainNoteCard from '../NoteCard/MainNoteCard'
@@ -12,32 +12,34 @@ export function EmbeddedNote({ noteId, className }: { noteId: string; className?
   const { event, isFetching } = useFetchEvent(noteId)
   const isRepost = isRepostEvent(event)
   const { targetEvent, isResolving } = useRepostTarget(isRepost ? event : undefined)
+
   const skeletonRef = useRef<HTMLDivElement>(null)
   const [revealed, setRevealed] = useState(false)
 
   const stillLoading = isFetching || (isRepost && isResolving)
 
-  useEffect(() => {
+  // Scroll anchoring is disabled, so swapping a skeleton the reader already
+  // scrolled past for a taller note would push the text they are reading. Hold it
+  // back until it is on screen again; everything else is revealed before paint.
+  // Virtualized lists correct for rows resizing above the viewport themselves.
+  useLayoutEffect(() => {
     if (revealed || stillLoading) return
     const el = skeletonRef.current
     if (!el) return
-    // Only freeze skeleton if the element is above the viewport (already scrolled past).
-    // If it's in view or still below, reveal immediately so the user sees real content
-    // as they reach it.
-    if (el.getBoundingClientRect().bottom > 0) {
+    const scrollArea = el.closest('[data-radix-scroll-area-viewport]')
+    const top = Math.max(scrollArea?.getBoundingClientRect().top ?? 0, 0)
+    if (el.getBoundingClientRect().bottom > top || el.closest('[data-virtualized-row]')) {
       setRevealed(true)
       return
     }
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setRevealed(true)
-      }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setRevealed(true)
     })
-    io.observe(el)
-    return () => io.disconnect()
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [stillLoading, revealed])
 
-  if (!revealed) {
+  if (stillLoading || !revealed) {
     return <EmbeddedNoteSkeleton ref={skeletonRef} className={className} />
   }
 
@@ -79,33 +81,36 @@ function EmbeddedRenderedNote({
   )
 }
 
-const EmbeddedNoteSkeleton = forwardRef<HTMLDivElement, { className?: string }>(
-  ({ className }, ref) => {
-    return (
-      <div
-        ref={ref}
-        className={cn('bg-card w-full rounded-xl border p-3 text-start sm:p-4', className)}
-        data-clickable-card
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <UserAvatarSkeleton className="h-9 w-9" />
-          <div className="w-0 flex-1">
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3 w-16" />
-            </div>
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3 w-12" />
-            </div>
+function EmbeddedNoteSkeleton({
+  className,
+  ref
+}: {
+  className?: string
+  ref?: Ref<HTMLDivElement>
+}) {
+  return (
+    <div
+      ref={ref}
+      className={cn('bg-card w-full rounded-xl border p-3 text-start sm:p-4', className)}
+      data-clickable-card
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <UserAvatarSkeleton className="h-9 w-9" />
+        <div className="w-0 flex-1">
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-3 w-16" />
+          </div>
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-3 w-12" />
           </div>
         </div>
-        <Skeleton className="my-1 mt-2 h-4 w-full" />
-        <Skeleton className="my-1 h-4 w-2/3" />
       </div>
-    )
-  }
-)
-EmbeddedNoteSkeleton.displayName = 'EmbeddedNoteSkeleton'
+      <Skeleton className="my-1 mt-2 h-4 w-full" />
+      <Skeleton className="my-1 h-4 w-2/3" />
+    </div>
+  )
+}
 
 function EmbeddedNoteNotFound({ noteId, className }: { noteId: string; className?: string }) {
   const { t } = useTranslation()

@@ -1,9 +1,9 @@
 import { cn } from '@/lib/utils'
+import { useNarrowLayout } from '@/providers/ColumnLayoutProvider'
 import { useNostr } from '@/providers/NostrProvider'
-import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import stuffStatsService from '@/services/stuff-stats.service'
 import { Event } from 'nostr-tools'
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import BookmarkButton from '../BookmarkButton'
 import LikeButton from './LikeButton'
 import Likes from './Likes'
@@ -13,7 +13,7 @@ import SeenOnButton from './SeenOnButton'
 import TopZaps from './TopZaps'
 import ZapButton from './ZapButton'
 
-export default function StuffStats({
+function StuffStats({
   stuff,
   className,
   classNames,
@@ -30,7 +30,7 @@ export default function StuffStats({
   fetchIfNotExisting?: boolean
   displayTopZapsAndLikes?: boolean
 }) {
-  const { isSmallScreen } = useScreenSize()
+  const isSmallScreen = useNarrowLayout()
   const { pubkey } = useNostr()
   const [loading, setLoading] = useState(false)
 
@@ -95,3 +95,5 @@ export default function StuffStats({
     </div>
   )
 }
+
+export default memo(StuffStats)

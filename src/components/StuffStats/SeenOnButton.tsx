@@ -16,7 +16,7 @@ import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import client from '@/services/client.service'
 import { Server } from 'lucide-react'
 import { Event } from 'nostr-tools'
-import { useEffect, useState } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import RelayIcon from '../RelayIcon'
 
@@ -25,15 +25,19 @@ export default function SeenOnButton({ stuff }: { stuff: Event | string }) {
   const { isSmallScreen } = useScreenSize()
   const { push } = useSecondaryPage()
   const { event } = useStuff(stuff)
-  const [relays, setRelays] = useState<string[]>([])
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
+  const eventId = event?.id
 
-  useEffect(() => {
-    if (!event) return
-
-    const seenOn = client.getSeenEventRelayUrls(event.id)
-    setRelays(seenOn)
-  }, [])
+  // Rows mount as soon as the first relays answer; slower relays report later.
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      eventId ? client.subscribeSeenOn(eventId, listener) : () => undefined,
+    [eventId]
+  )
+  const relayKey = useSyncExternalStore(subscribe, () =>
+    eventId ? client.getSeenEventRelayUrls(eventId).join('\n') : ''
+  )
+  const relays = useMemo(() => (relayKey ? relayKey.split('\n') : []), [relayKey])
 
   const trigger = (
     <button

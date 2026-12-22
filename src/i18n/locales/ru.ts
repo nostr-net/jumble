@@ -1349,6 +1349,15 @@ export default {
     'Copy magnet link': 'Копировать magnet-ссылку',
     '{{count}} files': '{{count}} файлов',
     '{{count}} files_one': '{{count}} файл',
-    '{{count}} files_few': '{{count}} файла'
+    '{{count}} files_few': '{{count}} файла',
+    Hashtags: 'Хештеги',
+    'Enter hashtag...': 'Введите хештег...',
+    Deck: 'Колонки',
+    'Add column': 'Добавить колонку',
+    'Remove column': 'Удалить колонку',
+    Decks: 'Наборы колонок',
+    'New deck': 'Новый набор колонок',
+    'Enter deck name': 'Введите название набора колонок',
+    'Delete deck "{{name}}"?': 'Удалить набор колонок "{{name}}"?'
   }
 }

@@ -1,7 +1,7 @@
 import { MEDIA_AUTO_LOAD_POLICY, PROFILE_PICTURE_AUTO_LOAD_POLICY } from '@/constants'
 import storage from '@/services/local-storage.service'
 import { TMediaAutoLoadPolicy, TProfilePictureAutoLoadPolicy, TNsfwDisplayPolicy } from '@/types'
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 type TContentPolicyContext = {
   autoplay: boolean
@@ -83,63 +83,82 @@ export function ContentPolicyProvider({ children }: { children: React.ReactNode 
     [profilePictureAutoLoadPolicy]
   )
 
-  const updateAutoplay = (autoplay: boolean) => {
+  const updateAutoplay = useCallback((autoplay: boolean) => {
     storage.setAutoplay(autoplay)
     setAutoplay(autoplay)
-  }
+  }, [])
 
-  const updateVideoLoop = (videoLoop: boolean) => {
+  const updateVideoLoop = useCallback((videoLoop: boolean) => {
     storage.setVideoLoop(videoLoop)
     setVideoLoop(videoLoop)
-  }
+  }, [])
 
-  const updateNsfwDisplayPolicy = (policy: TNsfwDisplayPolicy) => {
+  const updateNsfwDisplayPolicy = useCallback((policy: TNsfwDisplayPolicy) => {
     storage.setNsfwDisplayPolicy(policy)
     setNsfwDisplayPolicy(policy)
-  }
+  }, [])
 
-  const updateHideContentMentioningMutedUsers = (hide: boolean) => {
+  const updateHideContentMentioningMutedUsers = useCallback((hide: boolean) => {
     storage.setHideContentMentioningMutedUsers(hide)
     setHideContentMentioningMutedUsers(hide)
-  }
+  }, [])
 
-  const updateMediaAutoLoadPolicy = (policy: TMediaAutoLoadPolicy) => {
+  const updateMediaAutoLoadPolicy = useCallback((policy: TMediaAutoLoadPolicy) => {
     storage.setMediaAutoLoadPolicy(policy)
     setMediaAutoLoadPolicy(policy)
-  }
+  }, [])
 
-  const updateProfilePictureAutoLoadPolicy = (policy: TProfilePictureAutoLoadPolicy) => {
-    storage.setProfilePictureAutoLoadPolicy(policy)
-    setProfilePictureAutoLoadPolicy(policy)
-  }
+  const updateProfilePictureAutoLoadPolicy = useCallback(
+    (policy: TProfilePictureAutoLoadPolicy) => {
+      storage.setProfilePictureAutoLoadPolicy(policy)
+      setProfilePictureAutoLoadPolicy(policy)
+    },
+    []
+  )
 
-  const updateFaviconUrlTemplate = (template: string) => {
+  const updateFaviconUrlTemplate = useCallback((template: string) => {
     storage.setFaviconUrlTemplate(template)
     setFaviconUrlTemplate(template)
-  }
+  }, [])
 
-  return (
-    <ContentPolicyContext.Provider
-      value={{
-        autoplay,
-        setAutoplay: updateAutoplay,
-        videoLoop,
-        setVideoLoop: updateVideoLoop,
-        nsfwDisplayPolicy,
-        setNsfwDisplayPolicy: updateNsfwDisplayPolicy,
-        hideContentMentioningMutedUsers,
-        setHideContentMentioningMutedUsers: updateHideContentMentioningMutedUsers,
-        autoLoadMedia,
-        mediaAutoLoadPolicy,
-        setMediaAutoLoadPolicy: updateMediaAutoLoadPolicy,
-        autoLoadProfilePicture,
-        profilePictureAutoLoadPolicy,
-        setProfilePictureAutoLoadPolicy: updateProfilePictureAutoLoadPolicy,
-        faviconUrlTemplate,
-        setFaviconUrlTemplate: updateFaviconUrlTemplate
-      }}
-    >
-      {children}
-    </ContentPolicyContext.Provider>
+  const value = useMemo(
+    () => ({
+      autoplay,
+      setAutoplay: updateAutoplay,
+      videoLoop,
+      setVideoLoop: updateVideoLoop,
+      nsfwDisplayPolicy,
+      setNsfwDisplayPolicy: updateNsfwDisplayPolicy,
+      hideContentMentioningMutedUsers,
+      setHideContentMentioningMutedUsers: updateHideContentMentioningMutedUsers,
+      autoLoadMedia,
+      mediaAutoLoadPolicy,
+      setMediaAutoLoadPolicy: updateMediaAutoLoadPolicy,
+      autoLoadProfilePicture,
+      profilePictureAutoLoadPolicy,
+      setProfilePictureAutoLoadPolicy: updateProfilePictureAutoLoadPolicy,
+      faviconUrlTemplate,
+      setFaviconUrlTemplate: updateFaviconUrlTemplate
+    }),
+    [
+      autoplay,
+      updateAutoplay,
+      videoLoop,
+      updateVideoLoop,
+      nsfwDisplayPolicy,
+      updateNsfwDisplayPolicy,
+      hideContentMentioningMutedUsers,
+      updateHideContentMentioningMutedUsers,
+      autoLoadMedia,
+      mediaAutoLoadPolicy,
+      updateMediaAutoLoadPolicy,
+      autoLoadProfilePicture,
+      profilePictureAutoLoadPolicy,
+      updateProfilePictureAutoLoadPolicy,
+      faviconUrlTemplate,
+      updateFaviconUrlTemplate
+    ]
   )
+
+  return <ContentPolicyContext.Provider value={value}>{children}</ContentPolicyContext.Provider>
 }

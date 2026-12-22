@@ -7,6 +7,7 @@ import { usePrimaryPage } from '@/PageManager'
 import { DeepBrowsingProvider } from '@/providers/DeepBrowsingProvider'
 import { useNostr } from '@/providers/NostrProvider'
 import { PageActiveContext } from '@/providers/PageActiveProvider'
+import { ScrollAreaProvider } from '@/providers/ScrollAreaProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import { TPrimaryPageName } from '@/routes/primary'
@@ -148,24 +149,28 @@ const PrimaryPageLayout = forwardRef(
           active={current === pageName && display}
           scrollAreaRef={useWindowScrollLayout ? undefined : scrollAreaRef}
         >
-          <ScrollArea
-            windowScroll={useWindowScrollLayout}
-            className={useWindowScrollLayout ? undefined : 'h-full overflow-auto'}
-            style={
-              useWindowScrollLayout
-                ? { paddingBottom: 'calc(env(safe-area-inset-bottom) + 3rem)' }
-                : undefined
-            }
-            scrollBarClassName="z-30 pt-12"
-            ref={scrollAreaRef}
-          >
-            {resolvedTitlebar}
-            {children}
-            <div className={useWindowScrollLayout ? 'hidden' : 'h-4'} />
-          </ScrollArea>
-          {displayScrollToTopButton && (
-            <ScrollToTopButton scrollAreaRef={useWindowScrollLayout ? undefined : scrollAreaRef} />
-          )}
+          <ScrollAreaProvider scrollAreaRef={useWindowScrollLayout ? undefined : scrollAreaRef}>
+            <ScrollArea
+              windowScroll={useWindowScrollLayout}
+              className={useWindowScrollLayout ? undefined : 'h-full overflow-auto'}
+              style={
+                useWindowScrollLayout
+                  ? { paddingBottom: 'calc(env(safe-area-inset-bottom) + 3rem)' }
+                  : undefined
+              }
+              scrollBarClassName="z-30 pt-12"
+              ref={scrollAreaRef}
+            >
+              {resolvedTitlebar}
+              {children}
+              <div className={useWindowScrollLayout ? 'hidden' : 'h-4'} />
+            </ScrollArea>
+            {displayScrollToTopButton && (
+              <ScrollToTopButton
+                scrollAreaRef={useWindowScrollLayout ? undefined : scrollAreaRef}
+              />
+            )}
+          </ScrollAreaProvider>
         </DeepBrowsingProvider>
       </PageActiveContext.Provider>
     )

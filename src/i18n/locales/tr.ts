@@ -1343,6 +1343,15 @@ export default {
     'Could not update saved commands': 'Kaydedilen komutlar güncellenemedi',
     'Computing proof of work may take a long time.': 'Proof of Work hesaplaması uzun sürebilir.',
     'Copy magnet link': 'Magnet bağlantısını kopyala',
-    '{{count}} files': '{{count}} dosya'
+    '{{count}} files': '{{count}} dosya',
+    Hashtags: 'Hashtagler',
+    'Enter hashtag...': 'Hashtag girin...',
+    Deck: 'Pano',
+    'Add column': 'Sütun ekle',
+    'Remove column': 'Sütun kaldır',
+    Decks: 'Panolar',
+    'New deck': 'Yeni pano',
+    'Enter deck name': 'Pano adını girin',
+    'Delete deck "{{name}}"?': '"{{name}}" panosu silinsin mi?'
   }
 }

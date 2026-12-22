@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import SecondaryPageLayout from '@/layouts/SecondaryPageLayout'
 import { toSearch } from '@/lib/link'
 import { parseNakReqCommand } from '@/lib/nak-parser'
-import { useSecondaryPage } from '@/PageManager'
+import { useSecondaryPage, useSecondaryPageLocation } from '@/PageManager'
 import storage from '@/services/local-storage.service'
 import { TSearchParams } from '@/types'
 import { ChevronLeft } from 'lucide-react'
@@ -12,10 +12,11 @@ import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'r
 
 const SearchPage = forwardRef(({ index }: { index?: number }, ref) => {
   const { push, pop } = useSecondaryPage()
+  const { search: locationSearch } = useSecondaryPageLocation()
   const [input, setInput] = useState('')
   const searchBarRef = useRef<TSearchBarRef>(null)
   const searchParams = useMemo(() => {
-    const params = new URLSearchParams(window.location.search)
+    const params = new URLSearchParams(locationSearch)
     const type = params.get('t')
     if (
       type !== 'profile' &&
@@ -42,13 +43,13 @@ const SearchPage = forwardRef(({ index }: { index?: number }, ref) => {
     }
     setInput(input || search)
     return { type, search, input, request } as TSearchParams
-  }, [])
+  }, [locationSearch])
 
   useEffect(() => {
-    if (!window.location.search) {
+    if (!locationSearch) {
       searchBarRef.current?.focus()
     }
-  }, [])
+  }, [locationSearch])
 
   const onSearch = (params: TSearchParams | null) => {
     if (params) {

@@ -8,11 +8,10 @@ export const IPC_CHANNELS = {
   publish: 'relay:publish',
   subscribe: 'relay:subscribe',
   closeSub: 'relay:closeSub',
+  drainSub: 'relay:drainSub',
   auth: 'relay:auth',
   close: 'relay:close',
-  subEvent: 'relay:sub:event',
-  subEose: 'relay:sub:eose',
-  subClose: 'relay:sub:close',
+  subBatch: 'relay:sub:batch',
   authRequest: 'relay:auth-request',
   authResponse: 'relay:auth-response',
   setAllowInsecure: 'relay:set-allow-insecure',
@@ -73,21 +72,21 @@ export type TSecurityBridge = {
   reset: () => Promise<void>
 }
 
-export type TSubEventPayload = {
-  subId: string
-  event: NEvent
-  relayUrl: string
-}
-
-export type TSubEosePayload = {
-  subId: string
-  complete?: boolean
-}
-
-export type TSubClosePayload = {
-  subId: string
-  reason: string
-}
+/**
+ * One ordered entry of the subscription batch stream. The main process
+ * flushes queued items as a single array; within the array, `eose`/`close`
+ * entries for a subscription always come after that subscription's events.
+ * `seen` marks a group duplicate: the body was already sent for another
+ * relay of the same logical subscription, only relay-visibility bookkeeping
+ * is needed. `drained` answers a drain request: everything the relay had
+ * delivered for the subscription by then precedes it.
+ */
+export type TSubBatchItem =
+  | { type: 'event'; subId: string; event: NEvent; relayUrl: string }
+  | { type: 'seen'; subId: string; eventId: string; relayUrl: string }
+  | { type: 'eose'; subId: string; complete?: boolean; at?: number }
+  | { type: 'close'; subId: string; reason: string; at?: number }
+  | { type: 'drained'; subId: string }
 
 export type TAuthRequestPayload = {
   requestId: string
@@ -113,15 +112,14 @@ export type TElectronRelayBridge = {
   checkRelays: () => Promise<void>
   setNetworkOnline: (online: boolean) => Promise<void>
   publish: (url: string, event: NEvent, timeoutMs: number, operationId?: string) => Promise<void>
-  subscribe: (subId: string, url: string, filters: Filter[]) => Promise<void>
+  subscribe: (subId: string, url: string, filters: Filter[], groupId?: string) => Promise<void>
   closeSub: (subId: string) => Promise<void>
+  drainSub: (subId: string) => Promise<void>
   auth: (url: string) => Promise<void>
   close: (urls?: string[]) => Promise<void>
   setAllowInsecure: (allow: boolean) => Promise<void>
   setTrustedInsecureRelayUrls: (urls: string[]) => Promise<void>
-  onSubEvent: (cb: (payload: TSubEventPayload) => void) => () => void
-  onSubEose: (cb: (payload: TSubEosePayload) => void) => () => void
-  onSubClose: (cb: (payload: TSubClosePayload) => void) => () => void
+  onSubBatch: (cb: (items: TSubBatchItem[]) => void) => () => void
   onAuthRequest: (cb: (payload: TAuthRequestPayload) => void) => () => void
   sendAuthResponse: (payload: TAuthResponsePayload) => void
 }

@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import blossomService from '@/services/blossom.service'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import AudioPlayer from '../AudioPlayer'
 import VideoPlayer from '../VideoPlayer'
@@ -63,6 +63,8 @@ export default function MediaPlayer({
   const mediaInfo =
     detectedMedia?.src === src && detectedMedia.pubkey === pubkey ? detectedMedia.info : null
   const [error, setError] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [nearViewport, setNearViewport] = useState(false)
 
   useEffect(() => {
     if (autoLoadMedia) {
@@ -73,6 +75,26 @@ export default function MediaPlayer({
   }, [autoLoadMedia])
 
   useEffect(() => {
+    if (nearViewport || (!mustLoad && !display)) return
+    const element = rootRef.current
+    if (!element) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+        setNearViewport(true)
+        observer.disconnect()
+      },
+      { rootMargin: '400px 0px' }
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [nearViewport, display, mustLoad])
+
+  useEffect(() => {
     if (!mustLoad && !display) {
       setDetectedMedia(null)
       return
@@ -81,6 +103,9 @@ export default function MediaPlayer({
       setDetectedMedia(null)
       return
     }
+    // Probing fetches the media's metadata, so wait until the player is
+    // close to the viewport; the placeholder below reserves its footprint.
+    if (!nearViewport) return
 
     let cancelled = false
     setError(false)
@@ -123,7 +148,7 @@ export default function MediaPlayer({
     return () => {
       cancelled = true
     }
-  }, [src, pubkey, display, mustLoad])
+  }, [src, pubkey, display, mustLoad, nearViewport])
 
   if (error) {
     return <ExternalLink url={src} />
@@ -146,6 +171,7 @@ export default function MediaPlayer({
   if (!mediaInfo) {
     return (
       <div
+        ref={rootRef}
         className={cn('bg-muted block overflow-hidden rounded-xl border', className)}
         style={getVideoDisplayStyle(dim)}
       />

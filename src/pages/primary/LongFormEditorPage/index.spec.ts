@@ -78,8 +78,13 @@ vi.mock('@/services/long-form-draft.service', () => ({
     delete: vi.fn(),
     list: () => [],
     save: vi.fn(),
+    getRevision: () => undefined,
     isPublishing: () => false,
     reserveForPublish: () => vi.fn()
+  },
+  LongFormDraftSession: class {
+    open() {}
+    persist() {}
   }
 }))
 vi.mock('@/lib/publish-toast', () => ({ showPublishToast: vi.fn() }))

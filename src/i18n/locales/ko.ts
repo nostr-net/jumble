@@ -1323,6 +1323,15 @@ export default {
     'Computing proof of work may take a long time.':
       '작업 증명 계산에 시간이 오래 걸릴 수 있습니다.',
     'Copy magnet link': '마그넷 링크 복사',
-    '{{count}} files': '파일 {{count}}개'
+    '{{count}} files': '파일 {{count}}개',
+    Hashtags: '해시태그',
+    'Enter hashtag...': '해시태그를 입력하세요...',
+    Deck: '덱',
+    'Add column': '열 추가',
+    'Remove column': '열 제거',
+    Decks: '덱 목록',
+    'New deck': '새 덱',
+    'Enter deck name': '덱 이름을 입력하세요',
+    'Delete deck "{{name}}"?': '덱 "{{name}}"을(를) 삭제할까요?'
   }
 }

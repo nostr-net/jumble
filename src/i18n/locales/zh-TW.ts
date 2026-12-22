@@ -1329,6 +1329,15 @@ export default {
     'Could not update saved commands': '無法更新已儲存的指令',
     'Computing proof of work may take a long time.': '計算工作量證明可能需要較長時間。',
     'Copy magnet link': '複製磁力連結',
-    '{{count}} files': '{{count}} 個檔案'
+    '{{count}} files': '{{count}} 個檔案',
+    Hashtags: '話題標籤',
+    'Enter hashtag...': '輸入話題標籤...',
+    Deck: '多欄',
+    'Add column': '新增欄位',
+    'Remove column': '移除欄位',
+    Decks: '多欄佈局',
+    'New deck': '新增多欄佈局',
+    'Enter deck name': '輸入多欄佈局名稱',
+    'Delete deck "{{name}}"?': '刪除多欄佈局「{{name}}」？'
   }
 }

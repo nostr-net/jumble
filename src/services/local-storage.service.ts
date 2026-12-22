@@ -17,6 +17,7 @@ import {
   TPrimaryColor
 } from '@/constants'
 import { getAccountMigrationPriority, isSameAccount } from '@/lib/account'
+import { normalizeDeckState } from '@/lib/deck'
 import { getNativeStorageBridge } from '@/lib/native-storage'
 import { isAndroid } from '@/lib/platform'
 import { supportsDirectMessages } from '@/lib/platform-capabilities'
@@ -25,6 +26,7 @@ import { isTorBrowser } from '@/lib/utils'
 import {
   TAccount,
   TAccountPointer,
+  TDeckState,
   TEmoji,
   TFeedInfo,
   TFeedTabConfig,
@@ -75,6 +77,7 @@ class LocalStorageService {
   private sidebarCollapse: boolean = false
   private primaryColor: TPrimaryColor = 'DEFAULT'
   private enableSingleColumnLayout: boolean = true
+  private enableDeckLayout: boolean = false
   private savedHashtags: string[] = []
   private showFeedTopics: boolean = true
   private showFeedPopularNotes: boolean = true
@@ -397,6 +400,9 @@ class LocalStorageService {
 
     this.enableSingleColumnLayout =
       window.localStorage.getItem(StorageKey.ENABLE_SINGLE_COLUMN_LAYOUT) !== 'false'
+
+    this.enableDeckLayout = window.localStorage.getItem(StorageKey.ENABLE_DECK_LAYOUT) === 'true'
+
     this.showFeedTopics = window.localStorage.getItem(StorageKey.SHOW_FEED_TOPICS) !== 'false'
     this.showFeedPopularNotes =
       window.localStorage.getItem(StorageKey.SHOW_FEED_POPULAR_NOTES) !== 'false'
@@ -1325,6 +1331,41 @@ class LocalStorageService {
   setEnableSingleColumnLayout(enable: boolean) {
     this.enableSingleColumnLayout = enable
     window.localStorage.setItem(StorageKey.ENABLE_SINGLE_COLUMN_LAYOUT, enable.toString())
+  }
+
+  getEnableDeckLayout() {
+    return this.enableDeckLayout
+  }
+
+  setEnableDeckLayout(enable: boolean) {
+    this.enableDeckLayout = enable
+    window.localStorage.setItem(StorageKey.ENABLE_DECK_LAYOUT, enable.toString())
+  }
+
+  // Other tabs write the same map for other accounts, so it is never cached here.
+  private readDeckStateMap() {
+    return this.parseStoredRecord<unknown>(window.localStorage.getItem(StorageKey.DECK_STATE_MAP))
+  }
+
+  getDeckState(pubkey?: string | null): TDeckState | undefined {
+    return normalizeDeckState(this.readDeckStateMap()[pubkey ?? 'default'])
+  }
+
+  setDeckState(state: TDeckState, pubkey?: string | null) {
+    window.localStorage.setItem(
+      StorageKey.DECK_STATE_MAP,
+      JSON.stringify({ ...this.readDeckStateMap(), [pubkey ?? 'default']: state })
+    )
+  }
+
+  /** Notifies about deck changes made by other tabs. */
+  onDeckStateChange(listener: () => void): () => void {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) return
+      if (event.key === StorageKey.DECK_STATE_MAP) listener()
+    }
+    window.addEventListener('storage', handleStorage)
+    return () => window.removeEventListener('storage', handleStorage)
   }
 
   getSavedHashtags() {

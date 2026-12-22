@@ -12,13 +12,14 @@ import { isElectron } from '@/lib/platform'
 import { formatPubkey, isValidPubkey, pubkeyToNpub, userIdToPubkey } from '@/lib/pubkey'
 import { filterOutBigRelays, getDefaultRelayUrls, getSearchRelayUrls } from '@/lib/relay'
 import { SmartPool } from '@/lib/smart-pool'
+import { createWorkerEventVerifier } from '@/lib/verify-worker-client'
 import { getPubkeysFromPTags, getServersFromServerTags, tagNameEquals } from '@/lib/tag'
 import { keepPageBoundary, mergeTimelines } from '@/lib/timeline'
 import { subscribeRelays } from '@/lib/relay-subscription'
 import { isLocalNetworkUrl, isWebsocketUrl, normalizeUrl } from '@/lib/url'
 import { isSafari } from '@/lib/utils'
 import { ISigner, TProfile, TPublishOptions, TRelayList, TSubRequestFilter } from '@/types'
-import { IRelay, IRelayPool } from '@/types/relay-pool'
+import { IRelay, IRelayPool, TSubCloser } from '@/types/relay-pool'
 import { sha256 } from '@noble/hashes/sha2.js'
 import DataLoader from 'dataloader'
 import dayjs from 'dayjs'
@@ -53,6 +54,36 @@ const SEEN_ON_CACHE_MAX_SIZE = 10_000
 const TIMELINE_CACHE_MAX_SIZE = 200
 const TIMELINE_MAX_REFS = 2_000
 
+type TTimelineSubscriptionCallbacks = {
+  onEvents: (events: NEvent[], eosed: boolean) => void
+  onNew: (evt: NEvent) => void
+  onClose?: (url: string, reason: string) => void
+}
+
+type TTimelineSubscriptionOptions = {
+  startLogin?: () => void
+  needSort?: boolean
+  needSaveToDb?: boolean
+  /** Send a fresh REQ even if an identical stream is already open elsewhere. */
+  forceRefresh?: boolean
+}
+
+type TSharedTimelineSubscription = {
+  timelineKey: string
+  filter: TSubRequestFilter
+  urls: string[]
+  listeners: Set<TTimelineSubscriptionCallbacks>
+  cachedEvents: NEvent[]
+  receivedEvents: NEvent[]
+  postEoseEvents: NEvent[]
+  eosed: boolean
+  needSort: boolean
+  limit: number
+  networkCloser?: TSubCloser
+  startPromise?: Promise<void>
+  released: boolean
+}
+
 class ClientService extends EventTarget {
   static instance: ClientService
 
@@ -62,6 +93,7 @@ class ClientService extends EventTarget {
   private externalSeenOn = new BoundedMap<string, Set<string>>({
     maxSize: SEEN_ON_CACHE_MAX_SIZE
   })
+  private seenOnListeners = new Map<string, Set<() => void>>()
 
   // Configured local relays and explicitly browsed feeds bypass connection policy.
   // Other public ws:// relays remain subject to Allow insecure connections.
@@ -138,6 +170,7 @@ class ClientService extends EventTarget {
     | string[]
     | undefined
   >({ maxSize: TIMELINE_CACHE_MAX_SIZE })
+  private sharedTimelineSubscriptions = new Map<string, TSharedTimelineSubscription>()
   private replaceableEventCacheMap = new BoundedMap<string, NEvent>({
     maxSize: REPLACEABLE_EVENT_CACHE_MAX_SIZE
   })
@@ -168,7 +201,10 @@ class ClientService extends EventTarget {
         this.signer ? (evt) => this.signer!.signEvent(evt) : undefined
       )
     } else {
-      this.pool = new SmartPool({ observe: relayObservations.record })
+      this.pool = new SmartPool({
+        observe: relayObservations.record,
+        asyncVerifyEvent: createWorkerEventVerifier()
+      })
     }
     this.pool.setAllowInsecure(storage.getAllowInsecureConnection())
     this.pool.trackRelays = true
@@ -400,10 +436,7 @@ class ClientService extends EventTarget {
       .sort()
       .forEach(([key, value]) => {
         if (key === 'limit') return
-        if (Array.isArray(value)) {
-          stableFilter[key] = [...value].sort()
-        }
-        stableFilter[key] = value
+        stableFilter[key] = Array.isArray(value) ? [...value].sort() : value
       })
     const paramsStr = JSON.stringify({
       urls: [...urls].sort(),
@@ -450,12 +483,9 @@ class ClientService extends EventTarget {
     {
       startLogin,
       needSort = true,
-      needSaveToDb = false
-    }: {
-      startLogin?: () => void
-      needSort?: boolean
-      needSaveToDb?: boolean
-    } = {}
+      needSaveToDb = false,
+      forceRefresh = false
+    }: TTimelineSubscriptionOptions = {}
   ) {
     const newEventIdSet = new Set<string>()
     const requestCount = subRequests.length
@@ -489,7 +519,7 @@ class ClientService extends EventTarget {
             },
             onClose
           },
-          { startLogin, needSort, needSaveToDb }
+          { startLogin, needSort, needSaveToDb, forceRefresh }
         )
       })
     )
@@ -548,7 +578,7 @@ class ClientService extends EventTarget {
       onAllClose
     }: {
       onevent?: (evt: NEvent) => void
-      oneose?: (eosed: boolean) => void
+      oneose?: (eosed: boolean, receivedAt?: number) => void
       onReadComplete?: (url: string) => void
       onclose?: (url: string, reason: string) => void
       startLogin?: () => void
@@ -617,30 +647,196 @@ class ClientService extends EventTarget {
     }
   }
 
+  private emitSharedTimelineEvents(
+    shared: TSharedTimelineSubscription,
+    events: NEvent[],
+    eosed: boolean
+  ) {
+    shared.eosed = eosed
+    for (const listener of Array.from(shared.listeners)) {
+      if (shared.listeners.has(listener)) {
+        try {
+          listener.onEvents(events, eosed)
+        } catch (error) {
+          console.error(error)
+        }
+      }
+    }
+  }
+
+  private emitSharedTimelineNewEvent(shared: TSharedTimelineSubscription, evt: NEvent) {
+    for (const listener of Array.from(shared.listeners)) {
+      if (shared.listeners.has(listener)) {
+        try {
+          listener.onNew(evt)
+        } catch (error) {
+          console.error(error)
+        }
+      }
+    }
+  }
+
+  private emitSharedTimelineClose(
+    shared: TSharedTimelineSubscription,
+    url: string,
+    reason: string
+  ) {
+    for (const listener of Array.from(shared.listeners)) {
+      if (shared.listeners.has(listener)) {
+        try {
+          listener.onClose?.(url, reason)
+        } catch (error) {
+          console.error(error)
+        }
+      }
+    }
+  }
+
+  private addSharedTimelinePostEoseEvent(shared: TSharedTimelineSubscription, evt: NEvent) {
+    let idx = 0
+    for (const current of shared.postEoseEvents) {
+      if (
+        evt.created_at > current.created_at ||
+        (evt.created_at === current.created_at && evt.id < current.id)
+      ) {
+        break
+      }
+      idx++
+    }
+    shared.postEoseEvents.splice(idx, 0, evt)
+    if (shared.postEoseEvents.length > TIMELINE_MAX_REFS) {
+      shared.postEoseEvents.length = TIMELINE_MAX_REFS
+    }
+  }
+
+  private getSharedTimelineSnapshot(shared: TSharedTimelineSubscription) {
+    if (!shared.needSort) {
+      return shared.postEoseEvents.concat(shared.receivedEvents)
+    }
+    return keepPageBoundary(
+      shared.receivedEvents
+        .concat(shared.postEoseEvents, shared.cachedEvents)
+        .sort((a, b) => compareEvents(b, a)),
+      shared.limit
+    )
+  }
+
+  /**
+   * The bounded timeline cache can drop a live stream's entry. Rebuild it from the
+   * snapshot a late subscriber receives, which is what older pages continue from.
+   */
+  private restoreSharedTimeline(shared: TSharedTimelineSubscription, snapshot: NEvent[]) {
+    if (!shared.eosed || !shared.needSort || this.timelines.get(shared.timelineKey)) return
+    this.timelines.set(shared.timelineKey, {
+      refs: snapshot.slice(0, TIMELINE_MAX_REFS).map((evt) => [evt.id, evt.created_at]),
+      filter: shared.filter,
+      urls: shared.urls
+    })
+  }
+
+  private evictSharedTimelineSubscription(shareKey: string, shared: TSharedTimelineSubscription) {
+    if (this.sharedTimelineSubscriptions.get(shareKey) === shared) {
+      this.sharedTimelineSubscriptions.delete(shareKey)
+    }
+  }
+
+  private releaseSharedTimelineSubscription(shareKey: string, shared: TSharedTimelineSubscription) {
+    if (shared.released) return
+    shared.released = true
+    this.evictSharedTimelineSubscription(shareKey, shared)
+    shared.networkCloser?.close()
+  }
+
   private async _subscribeTimeline(
     urls: string[],
     filter: TSubRequestFilter, // filter with limit,
-    {
-      onEvents,
-      onNew,
-      onClose
-    }: {
-      onEvents: (events: NEvent[], eosed: boolean) => void
-      onNew: (evt: NEvent) => void
-      onClose?: (url: string, reason: string) => void
-    },
+    { onEvents, onNew, onClose }: TTimelineSubscriptionCallbacks,
     {
       startLogin,
       needSort = true,
-      needSaveToDb = false
-    }: {
-      startLogin?: () => void
-      needSort?: boolean
-      needSaveToDb?: boolean
-    } = {}
+      needSaveToDb = false,
+      forceRefresh = false
+    }: TTimelineSubscriptionOptions = {}
   ) {
     const relays = Array.from(new Set(urls))
-    const key = this.generateTimelineKey(relays, filter)
+    const timelineKey = this.generateTimelineKey(relays, filter)
+    // The cache key intentionally ignores limit, but the relay REQ does not. Page
+    // size and storage behaviour must match for one network stream to be correct.
+    const shareKey = [timelineKey, filter.limit, needSort, needSaveToDb].join(':')
+    const listener: TTimelineSubscriptionCallbacks = { onEvents, onNew, onClose }
+
+    // A forced refresh replaces the shared entry. Listeners of the previous stream
+    // keep it alive until they leave; new subscribers join the fresh one.
+    let shared = forceRefresh ? undefined : this.sharedTimelineSubscriptions.get(shareKey)
+    if (!shared) {
+      const createdShared: TSharedTimelineSubscription = {
+        timelineKey,
+        filter,
+        urls,
+        listeners: new Set([listener]),
+        cachedEvents: [],
+        receivedEvents: [],
+        postEoseEvents: [],
+        eosed: false,
+        needSort,
+        limit: filter.limit,
+        released: false
+      }
+      this.sharedTimelineSubscriptions.set(shareKey, createdShared)
+      createdShared.startPromise = this.startSharedTimelineSubscription(
+        createdShared,
+        shareKey,
+        relays,
+        urls,
+        filter,
+        { startLogin, needSort, needSaveToDb }
+      ).catch((error) => {
+        this.releaseSharedTimelineSubscription(shareKey, createdShared)
+        throw error
+      })
+      shared = createdShared
+    } else {
+      shared.listeners.add(listener)
+      const snapshot = this.getSharedTimelineSnapshot(shared)
+      this.restoreSharedTimeline(shared, snapshot)
+      try {
+        listener.onEvents(snapshot, shared.eosed)
+      } catch (error) {
+        console.error(error)
+      }
+    }
+
+    const subscription = shared!
+    try {
+      await subscription.startPromise!
+    } catch (error) {
+      subscription.listeners.delete(listener)
+      if (subscription.listeners.size === 0) {
+        this.releaseSharedTimelineSubscription(shareKey, subscription)
+      }
+      throw error
+    }
+
+    return {
+      timelineKey,
+      closer: () => {
+        if (!subscription.listeners.delete(listener)) return
+        if (subscription.listeners.size === 0) {
+          this.releaseSharedTimelineSubscription(shareKey, subscription)
+        }
+      }
+    }
+  }
+
+  private async startSharedTimelineSubscription(
+    shared: TSharedTimelineSubscription,
+    shareKey: string,
+    relays: string[],
+    urls: string[],
+    filter: TSubRequestFilter,
+    { startLogin, needSort = true, needSaveToDb = false }: TTimelineSubscriptionOptions = {}
+  ) {
+    const key = shared.timelineKey
     const timeline = this.timelines.get(key)
     let cachedEvents: NEvent[] = []
     let since: number | undefined
@@ -648,33 +844,45 @@ class ClientService extends EventTarget {
       cachedEvents = (await this.eventDataLoader.loadMany(timeline.refs.map(([id]) => id))).filter(
         (evt) => !!evt && !(evt instanceof Error)
       ) as NEvent[]
-      if (cachedEvents.length) {
-        onEvents([...cachedEvents], false)
+      shared.cachedEvents = cachedEvents
+      if (cachedEvents.length && !shared.released) {
+        this.emitSharedTimelineEvents(shared, [...cachedEvents], false)
         since = cachedEvents[0].created_at + 1
       }
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
-    const that = this
+    if (shared.released) return
+
     let events: NEvent[] = []
+    shared.receivedEvents = events
     let eosedAt: number | null = null
     const subCloser = this.subscribe(relays, since ? { ...filter, since } : filter, {
-      startLogin,
+      // A relay waiting for login never reports a close and stays silent after it,
+      // so later subscribers must open their own stream.
+      startLogin:
+        startLogin &&
+        (() => {
+          this.evictSharedTimelineSubscription(shareKey, shared)
+          startLogin()
+        }),
       onevent: (evt: NEvent) => {
-        that.addEventToCache(evt)
+        this.addEventToCache(evt)
         // not eosed yet, push to events
         if (!eosedAt) {
-          return events.push(evt)
+          events.push(evt)
+          return
         }
+
         // new event
         if (evt.created_at > eosedAt) {
-          onNew(evt)
+          this.addSharedTimelinePostEoseEvent(shared, evt)
+          this.emitSharedTimelineNewEvent(shared, evt)
           if (needSaveToDb) {
-            indexedDb.putEvents([{ event: evt, relays: that.getEventHints(evt.id) }])
+            indexedDb.putEvents([{ event: evt, relays: this.getEventHints(evt.id) }])
           }
         }
 
-        const timeline = that.timelines.get(key)
+        const timeline = this.timelines.get(key)
         if (!timeline || Array.isArray(timeline) || !timeline.refs.length) {
           return
         }
@@ -700,18 +908,27 @@ class ClientService extends EventTarget {
           timeline.refs.length = TIMELINE_MAX_REFS
         }
       },
-      oneose: (eosed) => {
+      oneose: (eosed, receivedAt = Date.now()) => {
         if (eosed && !eosedAt) {
-          eosedAt = dayjs().unix()
+          // Verification can finish seconds after the EOSE arrived; events created
+          // in between are live, not old.
+          eosedAt = Math.floor(receivedAt / 1000)
         }
         // (algo feeds) no need to sort and cache
         if (!needSort) {
-          return onEvents([...events], !!eosedAt)
+          this.emitSharedTimelineEvents(shared, [...events], !!eosedAt)
+          return
         }
         events.sort((a, b) => compareEvents(b, a))
         events = keepPageBoundary(events, filter.limit)
+        shared.receivedEvents = events
         if (!eosed) {
-          return onEvents(keepPageBoundary(events.concat(cachedEvents), filter.limit), false)
+          this.emitSharedTimelineEvents(
+            shared,
+            keepPageBoundary(events.concat(cachedEvents), filter.limit),
+            false
+          )
+          return
         }
 
         if (needSaveToDb) {
@@ -719,15 +936,16 @@ class ClientService extends EventTarget {
             events.map((evt) => ({ event: evt, relays: this.getEventHints(evt.id) }))
           )
         }
-        const timeline = that.timelines.get(key)
+        const timeline = this.timelines.get(key)
         // no cache yet
         if (!timeline || Array.isArray(timeline) || !timeline.refs.length) {
-          that.timelines.set(key, {
+          this.timelines.set(key, {
             refs: events.slice(0, TIMELINE_MAX_REFS).map((evt) => [evt.id, evt.created_at]),
             filter,
             urls
           })
-          return onEvents([...events], true)
+          this.emitSharedTimelineEvents(shared, [...events], true)
+          return
         }
 
         // Prevent concurrent requests from duplicating the same event
@@ -739,23 +957,29 @@ class ClientService extends EventTarget {
         if (events.length >= filter.limit) {
           // if new refs are more than limit, means old refs are too old, replace them
           timeline.refs = newRefs.slice(0, TIMELINE_MAX_REFS)
-          onEvents([...events], true)
+          this.emitSharedTimelineEvents(shared, [...events], true)
         } else {
           // merge new refs with old refs
           timeline.refs = newRefs.concat(timeline.refs).slice(0, TIMELINE_MAX_REFS)
-          onEvents(keepPageBoundary(events.concat(cachedEvents), filter.limit), true)
+          this.emitSharedTimelineEvents(
+            shared,
+            keepPageBoundary(events.concat(cachedEvents), filter.limit),
+            true
+          )
         }
       },
-      onclose: onClose
+      onclose: (url, reason) => {
+        this.evictSharedTimelineSubscription(shareKey, shared)
+        this.emitSharedTimelineClose(shared, url, reason)
+      },
+      onAllClose: () => {
+        this.evictSharedTimelineSubscription(shareKey, shared)
+      }
     })
 
-    return {
-      timelineKey: key,
-      closer: () => {
-        onEvents = () => {}
-        onNew = () => {}
-        subCloser.close()
-      }
+    shared.networkCloser = subCloser
+    if (shared.released) {
+      subCloser.close()
     }
   }
 
@@ -855,6 +1079,26 @@ class ClientService extends EventTarget {
 
   trackEventSeenOn(eventId: string, relay: IRelay) {
     this.pool.trackEventSeen(eventId, relay)
+    this.notifySeenOn(eventId)
+  }
+
+  subscribeSeenOn(eventId: string, listener: () => void) {
+    let listeners = this.seenOnListeners.get(eventId)
+    if (!listeners) {
+      listeners = new Set()
+      this.seenOnListeners.set(eventId, listeners)
+    }
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+      if (!listeners.size && this.seenOnListeners.get(eventId) === listeners) {
+        this.seenOnListeners.delete(eventId)
+      }
+    }
+  }
+
+  private notifySeenOn(eventId: string) {
+    this.seenOnListeners.get(eventId)?.forEach((listener) => listener())
   }
 
   trackEventExternalSeenOn(eventId: string, relayUrls: string[]) {
@@ -864,6 +1108,7 @@ class ClientService extends EventTarget {
       this.externalSeenOn.set(eventId, set)
     }
     relayUrls.forEach((url) => set.add(url))
+    this.notifySeenOn(eventId)
   }
 
   private async query(
@@ -1264,39 +1509,47 @@ class ClientService extends EventTarget {
       throw new Error('Invalid id')
     }
 
-    const profileFromBigRelays = await this.replaceableEventFromBigRelaysDataloader.load({
-      pubkey,
-      kind: kinds.Metadata
-    })
-    if (profileFromBigRelays) {
-      this.addUsernameToIndex(profileFromBigRelays)
-      return profileFromBigRelays
-    }
+    const storedProfileEvent = this.staleProfileRefreshEvents.get(pubkey)
+    let profileEvent =
+      (await this.replaceableEventFromBigRelaysDataloader.load({
+        pubkey,
+        kind: kinds.Metadata
+      })) ?? undefined
 
-    // If the user has a relay list, try those relays first
-    if (!relays.length) {
-      const relayList = await this.fetchRelayList(pubkey)
-      relays = filterOutBigRelays(relayList.write).slice(0, 5)
-    }
+    if (!profileEvent) {
+      // If the user has a relay list, try those relays first
+      if (!relays.length) {
+        const relayList = await this.fetchRelayList(pubkey)
+        relays = filterOutBigRelays(relayList.write).slice(0, 5)
+      }
 
-    // If the user has no relay list, try current relays
-    if (!relays.length) {
-      relays = filterOutBigRelays(this.browsingRelays)
-    }
+      // If the user has no relay list, try current relays
+      if (!relays.length) {
+        relays = filterOutBigRelays(this.browsingRelays)
+      }
 
-    const profileEvent = await this.fetchEventFromRelays(relays, {
-      authors: [pubkey],
-      kinds: [kinds.Metadata],
-      limit: 1
-    })
+      profileEvent = await this.fetchEventFromRelays(relays, {
+        authors: [pubkey],
+        kinds: [kinds.Metadata],
+        limit: 1
+      })
+
+      if (profileEvent) {
+        indexedDb.putReplaceableEvent(profileEvent)
+      }
+    }
 
     if (profileEvent) {
       this.addUsernameToIndex(profileEvent)
-      indexedDb.putReplaceableEvent(profileEvent)
+      if (storedProfileEvent && compareEvents(profileEvent, storedProfileEvent) > 0) {
+        this.dispatchEvent(new CustomEvent('profileUpdated', { detail: profileEvent }))
+      }
     }
 
     return profileEvent
   }
+
+  private staleProfileRefreshEvents = new Map<string, NEvent>()
 
   private profileDataloader = new DataLoader<string, TProfile | null, string>(
     async (ids) => {
@@ -1319,7 +1572,14 @@ class ClientService extends EventTarget {
     const localProfileEvent = await indexedDb.getReplaceableEvent(pubkey, kinds.Metadata)
     if (localProfileEvent) {
       if (localProfileEvent.created_at < dayjs().subtract(3, 'day').unix()) {
-        this.profileDataloader.load(id) // update cache in background
+        this.staleProfileRefreshEvents.set(pubkey, localProfileEvent)
+        const clearStaleRefresh = () => {
+          if (this.staleProfileRefreshEvents.get(pubkey) === localProfileEvent) {
+            this.staleProfileRefreshEvents.delete(pubkey)
+          }
+        }
+        // update cache in background
+        void this.profileDataloader.load(id).then(clearStaleRefresh, clearStaleRefresh)
       }
       const localProfile = getProfileFromEvent(localProfileEvent)
       return localProfile
@@ -1342,10 +1602,18 @@ class ClientService extends EventTarget {
   }
 
   async updateProfileEventCache(event: NEvent) {
-    await Promise.allSettled([
-      this.updateReplaceableEventFromBigRelaysCache(event),
-      this.addUsernameToIndex(event)
-    ])
+    let accepted: NEvent
+    try {
+      // Returns the stored event instead when that one is newer.
+      accepted = await this.updateReplaceableEventFromBigRelaysCache(event)
+    } catch {
+      await this.addUsernameToIndex(event)
+      return
+    }
+    await this.addUsernameToIndex(accepted)
+    if (accepted.kind === kinds.Metadata) {
+      this.dispatchEvent(new CustomEvent('profileUpdated', { detail: accepted }))
+    }
   }
 
   /** =========== Relay list =========== */

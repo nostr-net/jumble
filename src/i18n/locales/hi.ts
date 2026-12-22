@@ -1339,6 +1339,15 @@ export default {
     'Computing proof of work may take a long time.':
       'कार्य प्रमाण की गणना में काफ़ी समय लग सकता है।',
     'Copy magnet link': 'मैग्नेट लिंक कॉपी करें',
-    '{{count}} files': '{{count}} फ़ाइलें'
+    '{{count}} files': '{{count}} फ़ाइलें',
+    Hashtags: 'हैशटैग',
+    'Enter hashtag...': 'हैशटैग दर्ज करें...',
+    Deck: 'डेक',
+    'Add column': 'कॉलम जोड़ें',
+    'Remove column': 'कॉलम हटाएं',
+    Decks: 'डेक',
+    'New deck': 'नया डेक',
+    'Enter deck name': 'डेक का नाम दर्ज करें',
+    'Delete deck "{{name}}"?': 'डेक "{{name}}" हटाएं?'
   }
 }

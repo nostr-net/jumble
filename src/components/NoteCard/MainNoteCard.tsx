@@ -2,6 +2,7 @@ import { Separator } from '@/components/ui/separator'
 import { toNote } from '@/lib/link'
 import { cn } from '@/lib/utils'
 import { Event } from 'nostr-tools'
+import { memo } from 'react'
 import NavigableCard from '@/components/NavigableCard'
 import Collapsible from '../Collapsible'
 import Note from '../Note'
@@ -9,7 +10,7 @@ import StuffStats from '../StuffStats'
 import PinnedButton from './PinnedButton'
 import RepostDescription from './RepostDescription'
 
-export default function MainNoteCard({
+function MainNoteCard({
   event,
   className,
   reposters,
@@ -51,3 +52,5 @@ export default function MainNoteCard({
     </NavigableCard>
   )
 }
+
+export default memo(MainNoteCard)

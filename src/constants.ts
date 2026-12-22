@@ -54,6 +54,8 @@ export const StorageKey = {
   SIDEBAR_COLLAPSE: 'sidebarCollapse',
   PRIMARY_COLOR: 'primaryColor',
   ENABLE_SINGLE_COLUMN_LAYOUT: 'enableSingleColumnLayout',
+  ENABLE_DECK_LAYOUT: 'enableDeckLayout',
+  DECK_STATE_MAP: 'deckStateMap',
   SAVED_HASHTAGS: 'savedHashtags',
   SHOW_FEED_TOPICS: 'showFeedTopics',
   SHOW_FEED_POPULAR_NOTES: 'showFeedPopularNotes',

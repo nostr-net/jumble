@@ -14,6 +14,8 @@ class BlossomService {
       tried: Set<string>
       url: string
       validUrl?: string
+      /** A resized variant loaded from here; the URL itself was never requested. */
+      variantUrl?: string
     }
   >({ maxSize: 2_000 })
 
@@ -26,8 +28,9 @@ class BlossomService {
 
   peekValidUrl(url: string, pubkey: string): string {
     const cache = this.cacheMap.get(url)
-    if (cache?.validUrl) {
-      return cache.validUrl
+    const knownUrl = cache?.validUrl ?? cache?.variantUrl
+    if (knownUrl) {
+      return knownUrl
     }
     const localUrl = blossomCache.rewriteUrl(url, pubkey)
     return localUrl ?? url
@@ -36,7 +39,7 @@ class BlossomService {
   async getValidUrl(url: string, pubkey: string): Promise<string> {
     const cache = this.cacheMap.get(url)
     if (cache) {
-      return cache.validUrl ?? cache.url
+      return cache.validUrl ?? cache.variantUrl ?? cache.url
     }
 
     let resolveFunc: (url: string) => void
@@ -117,6 +120,15 @@ class BlossomService {
     tried.add(nextUrl.hostname)
     nextUrl.pathname = '/' + hash + ext
     return nextUrl.toString()
+  }
+
+  /**
+   * Remembers which server works without vouching for the full-size file, so a
+   * later failure of that file still falls back to the remaining mirrors.
+   */
+  markVariantAsSuccess(originalUrl: string, baseUrl: string) {
+    const entry = this.cacheMap.get(originalUrl)
+    if (entry) entry.variantUrl = baseUrl
   }
 
   markAsSuccess(originalUrl: string, successUrl: string) {

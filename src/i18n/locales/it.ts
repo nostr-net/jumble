@@ -1350,6 +1350,15 @@ export default {
     'Computing proof of work may take a long time.':
       'Il calcolo della prova di lavoro può richiedere molto tempo.',
     'Copy magnet link': 'Copia link magnet',
-    '{{count}} files': '{{count}} file'
+    '{{count}} files': '{{count}} file',
+    Hashtags: 'Hashtag',
+    'Enter hashtag...': 'Inserisci un hashtag...',
+    Deck: 'Deck',
+    'Add column': 'Aggiungi colonna',
+    'Remove column': 'Rimuovi colonna',
+    Decks: 'Deck',
+    'New deck': 'Nuovo deck',
+    'Enter deck name': 'Inserisci il nome del deck',
+    'Delete deck "{{name}}"?': 'Cancellare il deck "{{name}}"?'
   }
 }

@@ -1339,6 +1339,15 @@ export default {
     'Computing proof of work may take a long time.':
       'プルーフオブワークの計算には時間がかかることがあります。',
     'Copy magnet link': 'マグネットリンクをコピー',
-    '{{count}} files': '{{count}} ファイル'
+    '{{count}} files': '{{count}} ファイル',
+    Hashtags: 'ハッシュタグ',
+    'Enter hashtag...': 'ハッシュタグを入力...',
+    Deck: 'デッキ',
+    'Add column': 'カラムを追加',
+    'Remove column': 'カラムを削除',
+    Decks: 'デッキ一覧',
+    'New deck': '新しいデッキ',
+    'Enter deck name': 'デッキ名を入力',
+    'Delete deck "{{name}}"?': 'デッキ「{{name}}」を削除しますか？'
   }
 }

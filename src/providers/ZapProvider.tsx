@@ -9,7 +9,7 @@ import lightningService from '@/services/lightning.service'
 import storage from '@/services/local-storage.service'
 import { onConnected, onDisconnected } from '@getalby/bitcoin-connect-react'
 import { GetInfoResponse, WebLNProvider } from '@webbtc/webln-types'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 type TZapContext = {
   queueLightningAddress: (address: string) => void
@@ -123,37 +123,52 @@ export function ZapProvider({ children }: { children: React.ReactNode }) {
     }
   }, [pending, account, isAccountDataComplete])
 
-  const updateDefaultSats = (sats: number) => {
+  const updateDefaultSats = useCallback((sats: number) => {
     storage.setDefaultZapSats(sats)
     setDefaultZapSats(sats)
-  }
+  }, [])
 
-  const updateDefaultComment = (comment: string) => {
+  const updateDefaultComment = useCallback((comment: string) => {
     storage.setDefaultZapComment(comment)
     setDefaultZapComment(comment)
-  }
+  }, [])
 
-  const updateQuickZap = (quickZap: boolean) => {
+  const updateQuickZap = useCallback((quickZap: boolean) => {
     storage.setQuickZap(quickZap)
     setQuickZap(quickZap)
-  }
+  }, [])
 
-  return (
-    <ZapContext.Provider
-      value={{
-        queueLightningAddress: (address) => setPending({ account, address }),
-        isWalletConnected,
-        provider,
-        walletInfo,
-        defaultZapSats,
-        updateDefaultSats,
-        defaultZapComment,
-        updateDefaultComment,
-        quickZap,
-        updateQuickZap
-      }}
-    >
-      {children}
-    </ZapContext.Provider>
+  const queueLightningAddress = useCallback(
+    (address: string) => setPending({ account, address }),
+    [account]
   )
+
+  const value = useMemo(
+    () => ({
+      queueLightningAddress,
+      isWalletConnected,
+      provider,
+      walletInfo,
+      defaultZapSats,
+      updateDefaultSats,
+      defaultZapComment,
+      updateDefaultComment,
+      quickZap,
+      updateQuickZap
+    }),
+    [
+      queueLightningAddress,
+      isWalletConnected,
+      provider,
+      walletInfo,
+      defaultZapSats,
+      updateDefaultSats,
+      defaultZapComment,
+      updateDefaultComment,
+      quickZap,
+      updateQuickZap
+    ]
+  )
+
+  return <ZapContext.Provider value={value}>{children}</ZapContext.Provider>
 }

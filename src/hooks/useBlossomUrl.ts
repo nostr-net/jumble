@@ -63,5 +63,9 @@ export function useBlossomUrl(src: string, pubkey?: string) {
     blossomService.markAsSuccess(src, url || src)
   }, [src, url])
 
-  return { url, error, handleError, markSuccess }
+  const markVariantSuccess = useCallback(() => {
+    blossomService.markVariantAsSuccess(src, url || src)
+  }, [src, url])
+
+  return { url, error, handleError, markSuccess, markVariantSuccess }
 }

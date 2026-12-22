@@ -1,5 +1,5 @@
 import type { Filter, Event as NEvent } from 'nostr-tools'
-import type { TElectronBridge } from '../../electron/shared/ipc-types'
+import type { TElectronBridge, TSubBatchItem } from '../../electron/shared/ipc-types'
 import type {
   IRelay,
   IRelayPool,
@@ -12,6 +12,20 @@ import relayObservations from '@/services/relay-observation.service'
 import { normalizeUrl } from './url'
 import { BoundedMap } from './bounded-map'
 import { observeRelayPoolLifecycle } from './relay-pool-lifecycle'
+
+// The main process deduplicates event bodies per group. One group mirrors one
+// logical renderer subscription, whose relays all share the same
+// alreadyHaveEvent closure — its identity is the scope key.
+const subGroupIds = new WeakMap<(id: string) => boolean, string>()
+
+function groupIdForScope(scope: (id: string) => boolean): string {
+  let id = subGroupIds.get(scope)
+  if (!id) {
+    id = crypto.randomUUID()
+    subGroupIds.set(scope, id)
+  }
+  return id
+}
 
 /** Renderer-side relay handle; the actual ManagedRelay lives in the main process. */
 export class ElectronRelay implements IRelay {
@@ -52,9 +66,12 @@ export class ElectronRelay implements IRelay {
 
   subscribe(filters: Filter[], handlers: TSubHandlers): TSubCloser {
     const subId = crypto.randomUUID()
+    const groupId = handlers.alreadyHaveEvent
+      ? groupIdForScope(handlers.alreadyHaveEvent)
+      : undefined
     this.listeners.set(subId, handlers)
     // Fire and forget — errors surface via onclose
-    this.bridge.relay.subscribe(subId, this.url, filters).catch((err) => {
+    this.bridge.relay.subscribe(subId, this.url, filters, groupId).catch((err) => {
       const reason = err instanceof Error ? err.message : String(err)
       handlers.onclose?.(reason)
       this.listeners.delete(subId)
@@ -65,6 +82,9 @@ export class ElectronRelay implements IRelay {
         this.bridge.relay.closeSub(subId).catch(() => {
           // ignore
         })
+      },
+      drain: () => {
+        this.bridge.relay.drainSub(subId).catch(() => handlers.ondrained?.())
       }
     }
   }
@@ -109,22 +129,16 @@ export class ElectronPool implements IRelayPool {
       }
     })
 
-    bridge.relay.onSubEvent(({ subId, event, relayUrl }) => {
-      const handlers = this.listeners.get(subId)
-      if (!handlers) return
-      handlers.receivedEvent?.(this.getOrCreateRelay(relayUrl), event.id)
-      if (handlers.alreadyHaveEvent?.(event.id)) return
-      handlers.onevent?.(event)
-    })
-
-    bridge.relay.onSubEose(({ subId, complete }) => {
-      this.listeners.get(subId)?.oneose?.(complete)
-    })
-
-    bridge.relay.onSubClose(({ subId, reason }) => {
-      const handlers = this.listeners.get(subId)
-      this.listeners.delete(subId)
-      handlers?.onclose?.(reason)
+    bridge.relay.onSubBatch((items) => {
+      for (const item of items) {
+        // Items of unrelated subscriptions share a batch, so one throwing
+        // handler must not swallow the rest.
+        try {
+          this.dispatchSubItem(item)
+        } catch (error) {
+          console.error('[electron-pool] subscription handler failed:', error)
+        }
+      }
     })
 
     bridge.relay.onAuthRequest(async ({ requestId, authEvent }) => {
@@ -192,6 +206,41 @@ export class ElectronPool implements IRelayPool {
       this.seenOn.set(eventId, set)
     }
     set.add(relay)
+  }
+
+  private dispatchSubItem(item: TSubBatchItem) {
+    switch (item.type) {
+      case 'event': {
+        const handlers = this.listeners.get(item.subId)
+        if (!handlers) break
+        handlers.receivedEvent?.(this.getOrCreateRelay(item.relayUrl), item.event.id)
+        if (handlers.alreadyHaveEvent?.(item.event.id)) break
+        handlers.onevent?.(item.event)
+        break
+      }
+      case 'seen': {
+        const handlers = this.listeners.get(item.subId)
+        if (!handlers) break
+        // Same bookkeeping as a body-carrying duplicate: the relay is
+        // recorded as having seen the event and the shared dedupe scope
+        // is consulted, but there is nothing new to deliver.
+        handlers.receivedEvent?.(this.getOrCreateRelay(item.relayUrl), item.eventId)
+        handlers.alreadyHaveEvent?.(item.eventId)
+        break
+      }
+      case 'eose':
+        this.listeners.get(item.subId)?.oneose?.(item.complete, item.at)
+        break
+      case 'close': {
+        const handlers = this.listeners.get(item.subId)
+        this.listeners.delete(item.subId)
+        handlers?.onclose?.(item.reason, item.at)
+        break
+      }
+      case 'drained':
+        this.listeners.get(item.subId)?.ondrained?.()
+        break
+    }
   }
 
   private getOrCreateRelay(url: string): ElectronRelay {

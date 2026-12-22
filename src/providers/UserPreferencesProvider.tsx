@@ -1,7 +1,13 @@
 import client from '@/services/client.service'
 import storage from '@/services/local-storage.service'
-import { TEmoji, TFeedTabConfig, TNotificationStyle, TNotificationTabConfig } from '@/types'
-import { createContext, useContext, useEffect, useState } from 'react'
+import {
+  TEmoji,
+  TFeedTabConfig,
+  TLayoutMode,
+  TNotificationStyle,
+  TNotificationTabConfig
+} from '@/types'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useScreenSize } from './ScreenSizeProvider'
 
 type TUserPreferencesContext = {
@@ -17,8 +23,10 @@ type TUserPreferencesContext = {
   sidebarCollapse: boolean
   updateSidebarCollapse: (collapse: boolean) => void
 
+  layoutMode: TLayoutMode
+  enableDeckLayout: boolean
   enableSingleColumnLayout: boolean
-  updateEnableSingleColumnLayout: (enable: boolean) => void
+  updateLayoutMode: (mode: TLayoutMode) => void
 
   showFeedTopics: boolean
   updateShowFeedTopics: (show: boolean) => void
@@ -66,9 +74,10 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
   const [muteMedia, setMuteMedia] = useState(true)
   const [showLinkPreviews, setShowLinkPreviews] = useState(storage.getShowLinkPreviews())
   const [sidebarCollapse, setSidebarCollapse] = useState(storage.getSidebarCollapse())
-  const [enableSingleColumnLayout, setEnableSingleColumnLayout] = useState(
+  const [singleColumnLayoutPref, setSingleColumnLayoutPref] = useState(
     storage.getEnableSingleColumnLayout()
   )
+  const [deckLayoutPref, setDeckLayoutPref] = useState(storage.getEnableDeckLayout())
   const [enableDm, setEnableDm] = useState(storage.getEnableDm())
   const [showFeedTopics, setShowFeedTopics] = useState(storage.getShowFeedTopics())
   const [showFeedPopularNotes, setShowFeedPopularNotes] = useState(
@@ -86,6 +95,16 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
     storage.getNotificationTabs()
   )
 
+  const layoutMode: TLayoutMode = isSmallScreen
+    ? 'single'
+    : deckLayoutPref
+      ? 'deck'
+      : singleColumnLayoutPref
+        ? 'single'
+        : 'double'
+  const enableDeckLayout = layoutMode === 'deck'
+  const enableSingleColumnLayout = layoutMode === 'single'
+
   useEffect(() => {
     if (!isSmallScreen && enableSingleColumnLayout) {
       document.documentElement.style.setProperty('overflow-y', 'scroll')
@@ -94,106 +113,145 @@ export function UserPreferencesProvider({ children }: { children: React.ReactNod
     }
   }, [enableSingleColumnLayout, isSmallScreen])
 
-  const updateNotificationListStyle = (style: TNotificationStyle) => {
+  const updateNotificationListStyle = useCallback((style: TNotificationStyle) => {
     setNotificationListStyle(style)
     storage.setNotificationListStyle(style)
-  }
+  }, [])
 
-  const updateSidebarCollapse = (collapse: boolean) => {
+  const updateSidebarCollapse = useCallback((collapse: boolean) => {
     setSidebarCollapse(collapse)
     storage.setSidebarCollapse(collapse)
-  }
+  }, [])
 
-  const updateShowLinkPreviews = (show: boolean) => {
+  const updateShowLinkPreviews = useCallback((show: boolean) => {
     setShowLinkPreviews(show)
     storage.setShowLinkPreviews(show)
-  }
+  }, [])
 
-  const updateEnableSingleColumnLayout = (enable: boolean) => {
-    setEnableSingleColumnLayout(enable)
-    storage.setEnableSingleColumnLayout(enable)
-  }
+  const updateLayoutMode = useCallback((mode: TLayoutMode) => {
+    if (mode === 'deck') {
+      setDeckLayoutPref(true)
+      storage.setEnableDeckLayout(true)
+    } else {
+      setDeckLayoutPref(false)
+      storage.setEnableDeckLayout(false)
+      const single = mode === 'single'
+      setSingleColumnLayoutPref(single)
+      storage.setEnableSingleColumnLayout(single)
+    }
+  }, [])
 
-  const updateEnableDm = (enable: boolean) => {
+  const updateEnableDm = useCallback((enable: boolean) => {
     storage.setEnableDm(enable)
     setEnableDm(storage.getEnableDm())
-  }
+  }, [])
 
-  const updateShowFeedTopics = (show: boolean) => {
+  const updateShowFeedTopics = useCallback((show: boolean) => {
     setShowFeedTopics(show)
     storage.setShowFeedTopics(show)
-  }
+  }, [])
 
-  const updateShowFeedPopularNotes = (show: boolean) => {
+  const updateShowFeedPopularNotes = useCallback((show: boolean) => {
     setShowFeedPopularNotes(show)
     storage.setShowFeedPopularNotes(show)
-  }
+  }, [])
 
-  const updateUseNip22Replies = (use: boolean) => {
+  const updateUseNip22Replies = useCallback((use: boolean) => {
     setUseNip22Replies(use)
     storage.setUseNip22Replies(use)
-  }
+  }, [])
 
-  const updateQuickReaction = (enable: boolean) => {
+  const updateQuickReaction = useCallback((enable: boolean) => {
     setQuickReaction(enable)
     storage.setQuickReaction(enable)
-  }
+  }, [])
 
-  const updateQuickReactionEmoji = (emoji: string | TEmoji) => {
+  const updateQuickReactionEmoji = useCallback((emoji: string | TEmoji) => {
     setQuickReactionEmoji(emoji)
     storage.setQuickReactionEmoji(emoji)
-  }
+  }, [])
 
-  const updateAllowInsecureConnection = (allow: boolean) => {
+  const updateAllowInsecureConnection = useCallback((allow: boolean) => {
     setAllowInsecureConnection(allow)
     storage.setAllowInsecureConnection(allow)
     client.setAllowInsecure(allow)
-  }
+  }, [])
 
-  const updateFeedTabs = (tabs: TFeedTabConfig[]) => {
+  const updateFeedTabs = useCallback((tabs: TFeedTabConfig[]) => {
     setFeedTabs(tabs)
     storage.setFeedTabs(tabs)
-  }
+  }, [])
 
-  const updateNotificationTabs = (tabs: TNotificationTabConfig[]) => {
+  const updateNotificationTabs = useCallback((tabs: TNotificationTabConfig[]) => {
     setNotificationTabs(tabs)
     storage.setNotificationTabs(tabs)
-  }
+  }, [])
 
-  return (
-    <UserPreferencesContext.Provider
-      value={{
-        notificationListStyle,
-        updateNotificationListStyle,
-        muteMedia,
-        updateMuteMedia: setMuteMedia,
-        showLinkPreviews,
-        updateShowLinkPreviews,
-        sidebarCollapse,
-        updateSidebarCollapse,
-        enableSingleColumnLayout: isSmallScreen ? true : enableSingleColumnLayout,
-        updateEnableSingleColumnLayout,
-        showFeedTopics,
-        updateShowFeedTopics,
-        showFeedPopularNotes,
-        updateShowFeedPopularNotes,
-        enableDm,
-        updateEnableDm,
-        useNip22Replies,
-        updateUseNip22Replies,
-        quickReaction,
-        updateQuickReaction,
-        quickReactionEmoji,
-        updateQuickReactionEmoji,
-        allowInsecureConnection,
-        updateAllowInsecureConnection,
-        feedTabs,
-        updateFeedTabs,
-        notificationTabs,
-        updateNotificationTabs
-      }}
-    >
-      {children}
-    </UserPreferencesContext.Provider>
+  const value = useMemo(
+    () => ({
+      notificationListStyle,
+      updateNotificationListStyle,
+      muteMedia,
+      updateMuteMedia: setMuteMedia,
+      showLinkPreviews,
+      updateShowLinkPreviews,
+      sidebarCollapse,
+      updateSidebarCollapse,
+      layoutMode,
+      enableDeckLayout,
+      enableSingleColumnLayout,
+      updateLayoutMode,
+      showFeedTopics,
+      updateShowFeedTopics,
+      showFeedPopularNotes,
+      updateShowFeedPopularNotes,
+      enableDm,
+      updateEnableDm,
+      useNip22Replies,
+      updateUseNip22Replies,
+      quickReaction,
+      updateQuickReaction,
+      quickReactionEmoji,
+      updateQuickReactionEmoji,
+      allowInsecureConnection,
+      updateAllowInsecureConnection,
+      feedTabs,
+      updateFeedTabs,
+      notificationTabs,
+      updateNotificationTabs
+    }),
+    [
+      notificationListStyle,
+      updateNotificationListStyle,
+      muteMedia,
+      showLinkPreviews,
+      updateShowLinkPreviews,
+      sidebarCollapse,
+      updateSidebarCollapse,
+      layoutMode,
+      enableDeckLayout,
+      enableSingleColumnLayout,
+      updateLayoutMode,
+      showFeedTopics,
+      updateShowFeedTopics,
+      showFeedPopularNotes,
+      updateShowFeedPopularNotes,
+      enableDm,
+      updateEnableDm,
+      useNip22Replies,
+      updateUseNip22Replies,
+      quickReaction,
+      updateQuickReaction,
+      quickReactionEmoji,
+      updateQuickReactionEmoji,
+      allowInsecureConnection,
+      updateAllowInsecureConnection,
+      feedTabs,
+      updateFeedTabs,
+      notificationTabs,
+      updateNotificationTabs
+    ]
   )
+
+  return <UserPreferencesContext.Provider value={value}>{children}</UserPreferencesContext.Provider>
 }

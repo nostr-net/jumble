@@ -8,14 +8,14 @@ import {
   TRelayTransportObservation,
   TAuthRequestPayload,
   TAuthResponsePayload,
-  TSubClosePayload,
-  TSubEosePayload,
-  TSubEventPayload
+  TSubBatchItem
 } from '../shared/ipc-types.js'
 
-type SubCloser = { close: () => void }
+type SubCloser = { close: () => void; drain?: () => void }
 
 const DEFAULT_PUBLISH_TIMEOUT = 10_000
+const SUB_BATCH_FLUSH_MS = 16
+const SUB_BATCH_MAX_ITEMS = 256
 const USER_AGENT = `Jumble/${app.getVersion()} (Desktop; Electron)`
 
 class ElectronWebSocket extends WebSocket {
@@ -41,7 +41,13 @@ export class RelayManager {
     websocketImplementation:
       ElectronWebSocket as unknown as SmartPoolOptions['websocketImplementation']
   })
-  private subs = new Map<string, SubCloser>()
+  private subs = new Map<string, { closer: SubCloser; groupKey: string }>()
+  // Known event ids per dedupe group. A group mirrors one logical renderer
+  // subscription: all its per-relay subscriptions share the key, so an event
+  // body crosses IPC once no matter how many relays deliver it.
+  private subGroups = new Map<string, { known: Set<string>; refs: number }>()
+  private subQueue: TSubBatchItem[] = []
+  private subFlushTimer: ReturnType<typeof setTimeout> | null = null
   private pendingAuthRequests = new Map<
     string,
     { resolve: (evt: VerifiedEvent) => void; reject: (err: Error) => void }
@@ -86,11 +92,23 @@ export class RelayManager {
     })
   }
 
-  subscribe(subId: string, url: string, filters: Filter[]) {
+  subscribe(subId: string, url: string, filters: Filter[], groupId?: string) {
     if (this.subs.has(subId)) return
-    const known = new Set<string>()
+    // Throws for malformed or disallowed relay URLs, before any state is touched.
+    const relay = this.pool.getRelay(url)
+    // Without a renderer-supplied group, dedupe stays scoped to this
+    // subscription, matching the renderer's missing alreadyHaveEvent hook.
+    const groupKey = groupId ?? `sub:${subId}`
+    let group = this.subGroups.get(groupKey)
+    if (!group) {
+      group = { known: new Set<string>(), refs: 0 }
+      this.subGroups.set(groupKey, group)
+    }
+    const known = group.known
+    // Relays replay stored events after a reconnect; one report per event is enough.
+    const reported = new Set<string>()
     let firstData = false
-    const sub = this.pool.getRelay(url).subscribe(filters, {
+    const sub = relay.subscribe(filters, {
       ondata: (at = Date.now()) => {
         if (firstData) return
         firstData = true
@@ -111,40 +129,52 @@ export class RelayManager {
           type: 'read-timeout',
           subId
         }),
-      alreadyHaveEvent: (id: string) => {
-        if (known.has(id)) return true
-        known.add(id)
-        return false
-      },
       onevent: (evt: NEvent) => {
-        this.sendToRenderer<TSubEventPayload>(IPC_CHANNELS.subEvent, {
-          subId,
-          event: evt,
-          relayUrl: url
-        })
+        if (reported.has(evt.id)) return
+        reported.add(evt.id)
+        if (known.has(evt.id)) {
+          this.enqueueSubItem({ type: 'seen', subId, eventId: evt.id, relayUrl: url })
+          return
+        }
+        known.add(evt.id)
+        this.enqueueSubItem({ type: 'event', subId, event: evt, relayUrl: url })
       },
-      oneose: (complete) => {
+      // Lifecycle items race renderer deadlines and the socket's auth handoff,
+      // so they leave with the queue right away instead of waiting for the timer.
+      oneose: (complete, at) => {
         firstData = true
-        this.sendToRenderer<TSubEosePayload>(IPC_CHANNELS.subEose, { subId, complete })
+        this.enqueueSubItem({ type: 'eose', subId, complete, at })
+        this.flushSubQueue()
       },
-      onclose: (reason: string) => {
-        this.sendToRenderer<TSubClosePayload>(IPC_CHANNELS.subClose, { subId, reason })
-        this.subs.delete(subId)
+      onclose: (reason: string, at) => {
+        this.enqueueSubItem({ type: 'close', subId, reason, at })
+        this.flushSubQueue()
+        this.releaseSub(subId)
       },
+      ondrained: () => this.answerDrain(subId),
       eoseTimeout: 10_000
     })
-    this.subs.set(subId, sub)
+    // Refcount only live subscriptions: releaseSub runs when one leaves.
+    group.refs++
+    this.subs.set(subId, { closer: sub, groupKey })
   }
 
   closeSub(subId: string) {
-    const sub = this.subs.get(subId)
-    if (!sub) return
+    this.discardQueuedItems(subId)
+    const entry = this.subs.get(subId)
+    if (!entry) return
     try {
-      sub.close()
+      entry.closer.close()
     } catch {
       // ignore
     }
-    this.subs.delete(subId)
+    this.releaseSub(subId)
+  }
+
+  drainSub(subId: string) {
+    const entry = this.subs.get(subId)
+    if (entry?.closer.drain) entry.closer.drain()
+    else this.answerDrain(subId)
   }
 
   async auth(url: string) {
@@ -170,16 +200,87 @@ export class RelayManager {
   }
 
   shutdown() {
+    if (this.subFlushTimer) {
+      clearTimeout(this.subFlushTimer)
+      this.subFlushTimer = null
+    }
+    this.subQueue = []
     this.subs.forEach((s) => {
       try {
-        s.close()
+        s.closer.close()
       } catch {
         // ignore
       }
     })
     this.subs.clear()
+    this.subGroups.clear()
     this.pendingAuthRequests.forEach((p) => p.reject(new Error('shutdown')))
     this.pendingAuthRequests.clear()
+  }
+
+  private releaseSub(subId: string) {
+    const entry = this.subs.get(subId)
+    if (!entry) return
+    this.subs.delete(subId)
+    const group = this.subGroups.get(entry.groupKey)
+    if (!group) return
+    group.refs--
+    if (group.refs <= 0) this.subGroups.delete(entry.groupKey)
+  }
+
+  private answerDrain(subId: string) {
+    this.enqueueSubItem({ type: 'drained', subId })
+    this.flushSubQueue()
+  }
+
+  /**
+   * The renderer drops its listener before asking for the close, so queued items
+   * for this subscription can never be observed anymore. Other group members may
+   * still rely on an event body among them: they only queued a `seen` record.
+   */
+  private discardQueuedItems(subId: string) {
+    if (!this.subQueue.length) return
+    const orphans = new Map<string, NEvent>()
+    this.subQueue = this.subQueue.filter((item) => {
+      if (item.subId !== subId) return true
+      if (item.type === 'event') orphans.set(item.event.id, item.event)
+      return false
+    })
+    const groupKey = this.subs.get(subId)?.groupKey
+    if (!orphans.size || groupKey === undefined) return
+
+    this.subQueue = this.subQueue.map((item) => {
+      if (item.type !== 'seen' || this.subs.get(item.subId)?.groupKey !== groupKey) return item
+      const event = orphans.get(item.eventId)
+      if (!event) return item
+      orphans.delete(item.eventId)
+      return { type: 'event', subId: item.subId, event, relayUrl: item.relayUrl }
+    })
+    // Nobody can deliver these anymore; let the next sighting carry the body.
+    const known = this.subGroups.get(groupKey)?.known
+    for (const id of orphans.keys()) known?.delete(id)
+  }
+
+  private enqueueSubItem(item: TSubBatchItem) {
+    this.subQueue.push(item)
+    if (this.subQueue.length >= SUB_BATCH_MAX_ITEMS) {
+      this.flushSubQueue()
+      return
+    }
+    if (!this.subFlushTimer) {
+      this.subFlushTimer = setTimeout(() => this.flushSubQueue(), SUB_BATCH_FLUSH_MS)
+    }
+  }
+
+  private flushSubQueue() {
+    if (this.subFlushTimer) {
+      clearTimeout(this.subFlushTimer)
+      this.subFlushTimer = null
+    }
+    if (this.subQueue.length === 0) return
+    const items = this.subQueue
+    this.subQueue = []
+    this.sendToRenderer<TSubBatchItem[]>(IPC_CHANNELS.subBatch, items)
   }
 
   private requestSignatureFromRenderer(

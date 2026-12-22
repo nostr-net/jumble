@@ -1,7 +1,5 @@
 import { usePrimaryPage } from '@/PageManager'
-import FollowingFeed from '@/components/FollowingFeed'
 import { FeedSummaryScope } from '@/components/FeedSummary'
-import RelayInfo from '@/components/RelayInfo'
 import { Button } from '@/components/ui/button'
 import PrimaryPageLayout from '@/layouts/PrimaryPageLayout'
 import { useCurrentRelays } from '@/providers/CurrentRelaysProvider'
@@ -19,9 +17,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import FeedButton from './FeedButton'
-import HashtagFeed from './HashtagFeed'
-import PinnedFeed from './PinnedFeed'
-import RelaysFeed from './RelaysFeed'
+import FeedContent from './FeedContent'
 
 const NoteListPage = forwardRef<TPageRef>((_, ref) => {
   const { t } = useTranslation()
@@ -54,21 +50,8 @@ const NoteListPage = forwardRef<TPageRef>((_, ref) => {
     )
   } else if (!feedInfo) {
     content = <WelcomeGuide />
-  } else if (feedInfo.feedType === 'following') {
-    content = <FollowingFeed />
-  } else if (feedInfo.feedType === 'pinned') {
-    content = <PinnedFeed />
-  } else if (feedInfo.feedType === 'hashtag') {
-    content = <HashtagFeed />
   } else {
-    content = (
-      <>
-        {showRelayDetails && feedInfo.feedType === 'relay' && !!feedInfo.id && (
-          <RelayInfo url={feedInfo.id!} className="mb-2 pt-3" />
-        )}
-        <RelaysFeed />
-      </>
-    )
+    content = <FeedContent showRelayDetails={showRelayDetails} />
   }
 
   const showInfoToggle = feedInfo?.feedType === 'relay' && !!feedInfo.id

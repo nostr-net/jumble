@@ -117,12 +117,12 @@ export function MuteListProvider({ children }: { children: React.ReactNode }) {
     [nip04Decrypt, nip44Decrypt]
   )
 
-  const fetchLatestMuteListEvent = async (pubkey: string): Promise<Event | null> => {
+  const fetchLatestMuteListEvent = useCallback(async (pubkey: string): Promise<Event | null> => {
     const remote = await client.fetchMuteListEvent(pubkey, true)
     const cached = await indexedDb.getReplaceableEvent(pubkey, kinds.Mutelist)
     if (cached && (!remote || cached.created_at >= remote.created_at)) return cached
     return remote
-  }
+  }, [])
 
   const migrateToNip44 = useCallback(
     async (muteListEvent: Event, privateTags: string[][]) => {
@@ -148,7 +148,7 @@ export function MuteListProvider({ children }: { children: React.ReactNode }) {
         console.error('[MuteList] Failed to migrate to NIP-44', error)
       }
     },
-    [accountPubkey, nip44Encrypt, publish, updateMuteListEvent]
+    [accountPubkey, nip44Encrypt, publish, updateMuteListEvent, fetchLatestMuteListEvent]
   )
 
   useEffect(() => {
@@ -178,9 +178,9 @@ export function MuteListProvider({ children }: { children: React.ReactNode }) {
     }
   }, [accountPubkey, muteListEvent])
 
-  const getMutePubkeys = () => {
+  const getMutePubkeys = useCallback(() => {
     return Array.from(mutePubkeySet)
-  }
+  }, [mutePubkeySet])
 
   const getMuteType = useCallback(
     (pubkey: string): 'public' | 'private' | null => {
@@ -191,21 +191,20 @@ export function MuteListProvider({ children }: { children: React.ReactNode }) {
     [publicMutePubkeySet, privateMutePubkeySet]
   )
 
-  const publishWithPrivateTags = async (
-    tags: string[][],
-    privateTags: string[][],
-    previousEvent?: Event | null
-  ) => {
-    if (!accountPubkey) throw new Error('You need to login first')
-    const content = privateTags.length
-      ? await nip44Encrypt(accountPubkey, JSON.stringify(privateTags))
-      : ''
-    if (currentAccountPubkey.current !== accountPubkey) throw new Error('Account changed')
-    const draft = createMuteListDraftEvent(tags, content)
-    draft.created_at = Math.max(draft.created_at, (previousEvent?.created_at ?? 0) + 1)
-    const event = await publish(draft)
-    await updateMuteListEvent(event, privateTags)
-  }
+  const publishWithPrivateTags = useCallback(
+    async (tags: string[][], privateTags: string[][], previousEvent?: Event | null) => {
+      if (!accountPubkey) throw new Error('You need to login first')
+      const content = privateTags.length
+        ? await nip44Encrypt(accountPubkey, JSON.stringify(privateTags))
+        : ''
+      if (currentAccountPubkey.current !== accountPubkey) throw new Error('Account changed')
+      const draft = createMuteListDraftEvent(tags, content)
+      draft.created_at = Math.max(draft.created_at, (previousEvent?.created_at ?? 0) + 1)
+      const event = await publish(draft)
+      await updateMuteListEvent(event, privateTags)
+    },
+    [accountPubkey, nip44Encrypt, publish, updateMuteListEvent]
+  )
 
   useEffect(() => {
     setMutedWordsMigrationFailed(false)
@@ -251,40 +250,64 @@ export function MuteListProvider({ children }: { children: React.ReactNode }) {
     migrate()
   }, [accountPubkey, migrationTick])
 
-  const updateMuteWord = async (
-    word: string,
-    visibility: 'public' | 'private',
-    action: 'add' | 'remove'
-  ): Promise<boolean> => {
-    const normalized = word.trim().toLowerCase()
-    if (!accountPubkey || !normalized || changing) return false
-    setChanging(true)
-    try {
-      const event = await fetchLatestMuteListEvent(accountPubkey)
-      if (!event && action === 'remove') return false
-      if (!event) await checkMuteListEvent(event)
-      const existingPrivateTags = event ? (await getPrivateTags(event)).privateTags : []
-      const { publicTags, privateTags } = updateMutedWordTag(
-        event?.tags ?? [],
-        existingPrivateTags,
-        normalized,
-        visibility,
-        action
-      )
-      if (currentAccountPubkey.current !== accountPubkey) return false
-      await publishWithPrivateTags(publicTags, privateTags, event)
-      return true
-    } catch (error) {
-      formatError(error).forEach((message) =>
-        toast.error(t('Failed to update muted word') + ': ' + message, { duration: 10_000 })
-      )
-      return false
-    } finally {
-      setChanging(false)
-    }
-  }
+  const checkMuteListEvent = useCallback(
+    async (muteListEvent: Event | null) => {
+      if (!muteListEvent) {
+        const result = await dialogService.confirm(t('MuteListNotFoundConfirmation'))
 
-  const refreshMuteWords = async () => {
+        if (!result) {
+          throw new Error('Mute list not found')
+        }
+      }
+    },
+    [t]
+  )
+
+  const updateMuteWord = useCallback(
+    async (
+      word: string,
+      visibility: 'public' | 'private',
+      action: 'add' | 'remove'
+    ): Promise<boolean> => {
+      const normalized = word.trim().toLowerCase()
+      if (!accountPubkey || !normalized || changing) return false
+      setChanging(true)
+      try {
+        const event = await fetchLatestMuteListEvent(accountPubkey)
+        if (!event && action === 'remove') return false
+        if (!event) await checkMuteListEvent(event)
+        const existingPrivateTags = event ? (await getPrivateTags(event)).privateTags : []
+        const { publicTags, privateTags } = updateMutedWordTag(
+          event?.tags ?? [],
+          existingPrivateTags,
+          normalized,
+          visibility,
+          action
+        )
+        if (currentAccountPubkey.current !== accountPubkey) return false
+        await publishWithPrivateTags(publicTags, privateTags, event)
+        return true
+      } catch (error) {
+        formatError(error).forEach((message) =>
+          toast.error(t('Failed to update muted word') + ': ' + message, { duration: 10_000 })
+        )
+        return false
+      } finally {
+        setChanging(false)
+      }
+    },
+    [
+      accountPubkey,
+      changing,
+      fetchLatestMuteListEvent,
+      checkMuteListEvent,
+      getPrivateTags,
+      publishWithPrivateTags,
+      t
+    ]
+  )
+
+  const refreshMuteWords = useCallback(async () => {
     if (!accountPubkey || changing) return
     try {
       const event = await fetchLatestMuteListEvent(accountPubkey)
@@ -294,181 +317,231 @@ export function MuteListProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       console.error('[MuteList] Failed to refresh muted words', error)
     }
-  }
+  }, [accountPubkey, changing, fetchLatestMuteListEvent, getPrivateTags, updateMuteListEvent])
 
-  const checkMuteListEvent = async (muteListEvent: Event | null) => {
-    if (!muteListEvent) {
-      const result = await dialogService.confirm(t('MuteListNotFoundConfirmation'))
+  const mutePubkeyPublicly = useCallback(
+    async (pubkey: string) => {
+      if (!accountPubkey || changing) return
 
-      if (!result) {
-        throw new Error('Mute list not found')
+      setChanging(true)
+      try {
+        const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
+        await checkMuteListEvent(muteListEvent)
+        if (currentAccountPubkey.current !== accountPubkey) return
+        if (
+          muteListEvent &&
+          muteListEvent.tags.some(([tagName, tagValue]) => tagName === 'p' && tagValue === pubkey)
+        ) {
+          return
+        }
+        const newTags = (muteListEvent?.tags ?? []).concat([['p', pubkey]])
+        const { privateTags } = muteListEvent
+          ? await getPrivateTags(muteListEvent)
+          : { privateTags: [] }
+        await publishWithPrivateTags(newTags, privateTags, muteListEvent)
+      } catch (error) {
+        const errors = formatError(error)
+        errors.forEach((err) => {
+          toast.error(t('Failed to mute user publicly') + ': ' + err, { duration: 10_000 })
+        })
+      } finally {
+        setChanging(false)
       }
-    }
-  }
-
-  const mutePubkeyPublicly = async (pubkey: string) => {
-    if (!accountPubkey || changing) return
-
-    setChanging(true)
-    try {
-      const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
-      await checkMuteListEvent(muteListEvent)
-      if (currentAccountPubkey.current !== accountPubkey) return
-      if (
-        muteListEvent &&
-        muteListEvent.tags.some(([tagName, tagValue]) => tagName === 'p' && tagValue === pubkey)
-      ) {
-        return
-      }
-      const newTags = (muteListEvent?.tags ?? []).concat([['p', pubkey]])
-      const { privateTags } = muteListEvent
-        ? await getPrivateTags(muteListEvent)
-        : { privateTags: [] }
-      await publishWithPrivateTags(newTags, privateTags, muteListEvent)
-    } catch (error) {
-      const errors = formatError(error)
-      errors.forEach((err) => {
-        toast.error(t('Failed to mute user publicly') + ': ' + err, { duration: 10_000 })
-      })
-    } finally {
-      setChanging(false)
-    }
-  }
-
-  const mutePubkeyPrivately = async (pubkey: string) => {
-    if (!accountPubkey || changing) return
-
-    setChanging(true)
-    try {
-      const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
-      await checkMuteListEvent(muteListEvent)
-      if (currentAccountPubkey.current !== accountPubkey) return
-      const { privateTags } = muteListEvent
-        ? await getPrivateTags(muteListEvent)
-        : { privateTags: [] as string[][] }
-      if (privateTags.some(([tagName, tagValue]) => tagName === 'p' && tagValue === pubkey)) {
-        return
-      }
-
-      const newPrivateTags = privateTags.concat([['p', pubkey]])
-      await publishWithPrivateTags(muteListEvent?.tags ?? [], newPrivateTags, muteListEvent)
-    } catch (error) {
-      const errors = formatError(error)
-      errors.forEach((err) => {
-        toast.error(t('Failed to mute user privately') + ': ' + err, { duration: 10_000 })
-      })
-    } finally {
-      setChanging(false)
-    }
-  }
-
-  const unmutePubkey = async (pubkey: string) => {
-    if (!accountPubkey || changing) return
-
-    setChanging(true)
-    try {
-      const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
-      if (!muteListEvent) return
-
-      const { privateTags } = await getPrivateTags(muteListEvent)
-      const newPrivateTags = privateTags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
-      await publishWithPrivateTags(
-        muteListEvent.tags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey),
-        newPrivateTags,
-        muteListEvent
-      )
-    } catch (error) {
-      const errors = formatError(error)
-      errors.forEach((err) => {
-        toast.error(t('Failed to unmute user') + ': ' + err, { duration: 10_000 })
-      })
-    } finally {
-      setChanging(false)
-    }
-  }
-
-  const switchToPublicMute = async (pubkey: string) => {
-    if (!accountPubkey || changing) return
-
-    setChanging(true)
-    try {
-      const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
-      if (!muteListEvent) return
-
-      const { privateTags } = await getPrivateTags(muteListEvent)
-      const newPrivateTags = privateTags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
-      if (newPrivateTags.length === privateTags.length) {
-        return
-      }
-
-      await publishWithPrivateTags(
-        muteListEvent.tags
-          .filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
-          .concat([['p', pubkey]]),
-        newPrivateTags,
-        muteListEvent
-      )
-    } catch (error) {
-      const errors = formatError(error)
-      errors.forEach((err) => {
-        toast.error(t('Failed to switch to public mute') + ': ' + err, { duration: 10_000 })
-      })
-    } finally {
-      setChanging(false)
-    }
-  }
-
-  const switchToPrivateMute = async (pubkey: string) => {
-    if (!accountPubkey || changing) return
-
-    setChanging(true)
-    try {
-      const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
-      if (!muteListEvent) return
-
-      const newTags = muteListEvent.tags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
-      if (newTags.length === muteListEvent.tags.length) {
-        return
-      }
-
-      const { privateTags } = await getPrivateTags(muteListEvent)
-      const newPrivateTags = privateTags
-        .filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
-        .concat([['p', pubkey]])
-      await publishWithPrivateTags(newTags, newPrivateTags, muteListEvent)
-    } catch (error) {
-      const errors = formatError(error)
-      errors.forEach((err) => {
-        toast.error(t('Failed to switch to private mute') + ': ' + err, { duration: 10_000 })
-      })
-    } finally {
-      setChanging(false)
-    }
-  }
-
-  return (
-    <MuteListContext.Provider
-      value={{
-        mutePubkeySet,
-        changing,
-        getMutePubkeys,
-        getMuteType,
-        mutePubkeyPublicly,
-        mutePubkeyPrivately,
-        unmutePubkey,
-        switchToPublicMute,
-        switchToPrivateMute,
-        mutedWords,
-        publicMutedWords,
-        privateMutedWords,
-        mutedWordsMigrationFailed,
-        retryMutedWordsMigration: () => setMigrationTick((tick) => tick + 1),
-        addMuteWord: (word, visibility) => updateMuteWord(word, visibility, 'add'),
-        removeMuteWord: (word, visibility) => updateMuteWord(word, visibility, 'remove'),
-        refreshMuteWords
-      }}
-    >
-      {children}
-    </MuteListContext.Provider>
+    },
+    [
+      accountPubkey,
+      changing,
+      fetchLatestMuteListEvent,
+      checkMuteListEvent,
+      getPrivateTags,
+      publishWithPrivateTags,
+      t
+    ]
   )
+
+  const mutePubkeyPrivately = useCallback(
+    async (pubkey: string) => {
+      if (!accountPubkey || changing) return
+
+      setChanging(true)
+      try {
+        const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
+        await checkMuteListEvent(muteListEvent)
+        if (currentAccountPubkey.current !== accountPubkey) return
+        const { privateTags } = muteListEvent
+          ? await getPrivateTags(muteListEvent)
+          : { privateTags: [] as string[][] }
+        if (privateTags.some(([tagName, tagValue]) => tagName === 'p' && tagValue === pubkey)) {
+          return
+        }
+
+        const newPrivateTags = privateTags.concat([['p', pubkey]])
+        await publishWithPrivateTags(muteListEvent?.tags ?? [], newPrivateTags, muteListEvent)
+      } catch (error) {
+        const errors = formatError(error)
+        errors.forEach((err) => {
+          toast.error(t('Failed to mute user privately') + ': ' + err, { duration: 10_000 })
+        })
+      } finally {
+        setChanging(false)
+      }
+    },
+    [
+      accountPubkey,
+      changing,
+      fetchLatestMuteListEvent,
+      checkMuteListEvent,
+      getPrivateTags,
+      publishWithPrivateTags,
+      t
+    ]
+  )
+
+  const unmutePubkey = useCallback(
+    async (pubkey: string) => {
+      if (!accountPubkey || changing) return
+
+      setChanging(true)
+      try {
+        const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
+        if (!muteListEvent) return
+
+        const { privateTags } = await getPrivateTags(muteListEvent)
+        const newPrivateTags = privateTags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
+        await publishWithPrivateTags(
+          muteListEvent.tags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey),
+          newPrivateTags,
+          muteListEvent
+        )
+      } catch (error) {
+        const errors = formatError(error)
+        errors.forEach((err) => {
+          toast.error(t('Failed to unmute user') + ': ' + err, { duration: 10_000 })
+        })
+      } finally {
+        setChanging(false)
+      }
+    },
+    [accountPubkey, changing, fetchLatestMuteListEvent, getPrivateTags, publishWithPrivateTags, t]
+  )
+
+  const switchToPublicMute = useCallback(
+    async (pubkey: string) => {
+      if (!accountPubkey || changing) return
+
+      setChanging(true)
+      try {
+        const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
+        if (!muteListEvent) return
+
+        const { privateTags } = await getPrivateTags(muteListEvent)
+        const newPrivateTags = privateTags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
+        if (newPrivateTags.length === privateTags.length) {
+          return
+        }
+
+        await publishWithPrivateTags(
+          muteListEvent.tags
+            .filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
+            .concat([['p', pubkey]]),
+          newPrivateTags,
+          muteListEvent
+        )
+      } catch (error) {
+        const errors = formatError(error)
+        errors.forEach((err) => {
+          toast.error(t('Failed to switch to public mute') + ': ' + err, { duration: 10_000 })
+        })
+      } finally {
+        setChanging(false)
+      }
+    },
+    [accountPubkey, changing, fetchLatestMuteListEvent, getPrivateTags, publishWithPrivateTags, t]
+  )
+
+  const switchToPrivateMute = useCallback(
+    async (pubkey: string) => {
+      if (!accountPubkey || changing) return
+
+      setChanging(true)
+      try {
+        const muteListEvent = await fetchLatestMuteListEvent(accountPubkey)
+        if (!muteListEvent) return
+
+        const newTags = muteListEvent.tags.filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
+        if (newTags.length === muteListEvent.tags.length) {
+          return
+        }
+
+        const { privateTags } = await getPrivateTags(muteListEvent)
+        const newPrivateTags = privateTags
+          .filter((tag) => tag[0] !== 'p' || tag[1] !== pubkey)
+          .concat([['p', pubkey]])
+        await publishWithPrivateTags(newTags, newPrivateTags, muteListEvent)
+      } catch (error) {
+        const errors = formatError(error)
+        errors.forEach((err) => {
+          toast.error(t('Failed to switch to private mute') + ': ' + err, { duration: 10_000 })
+        })
+      } finally {
+        setChanging(false)
+      }
+    },
+    [accountPubkey, changing, fetchLatestMuteListEvent, getPrivateTags, publishWithPrivateTags, t]
+  )
+
+  const retryMutedWordsMigration = useCallback(() => setMigrationTick((tick) => tick + 1), [])
+
+  const addMuteWord = useCallback(
+    (word: string, visibility: 'public' | 'private') => updateMuteWord(word, visibility, 'add'),
+    [updateMuteWord]
+  )
+
+  const removeMuteWord = useCallback(
+    (word: string, visibility: 'public' | 'private') => updateMuteWord(word, visibility, 'remove'),
+    [updateMuteWord]
+  )
+
+  const value = useMemo(
+    () => ({
+      mutePubkeySet,
+      changing,
+      getMutePubkeys,
+      getMuteType,
+      mutePubkeyPublicly,
+      mutePubkeyPrivately,
+      unmutePubkey,
+      switchToPublicMute,
+      switchToPrivateMute,
+      mutedWords,
+      publicMutedWords,
+      privateMutedWords,
+      mutedWordsMigrationFailed,
+      retryMutedWordsMigration,
+      addMuteWord,
+      removeMuteWord,
+      refreshMuteWords
+    }),
+    [
+      mutePubkeySet,
+      changing,
+      getMutePubkeys,
+      getMuteType,
+      mutePubkeyPublicly,
+      mutePubkeyPrivately,
+      unmutePubkey,
+      switchToPublicMute,
+      switchToPrivateMute,
+      mutedWords,
+      publicMutedWords,
+      privateMutedWords,
+      mutedWordsMigrationFailed,
+      retryMutedWordsMigration,
+      addMuteWord,
+      removeMuteWord,
+      refreshMuteWords
+    ]
+  )
+
+  return <MuteListContext.Provider value={value}>{children}</MuteListContext.Provider>
 }

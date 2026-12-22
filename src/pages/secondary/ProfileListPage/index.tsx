@@ -3,6 +3,7 @@ import ProfileList from '@/components/ProfileList'
 import { ProfileListBySearch } from '@/components/ProfileListBySearch'
 import SecondaryPageLayout from '@/layouts/SecondaryPageLayout'
 import { fetchPubkeysFromDomain } from '@/lib/nip05'
+import { useSecondaryPageLocation } from '@/PageManager'
 import { forwardRef, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -14,8 +15,10 @@ const ProfileListPage = forwardRef(({ index }: { index?: number }, ref) => {
     id: string
   } | null>(null)
 
+  const { search: locationSearch } = useSecondaryPageLocation()
+
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search)
+    const searchParams = new URLSearchParams(locationSearch)
     const search = searchParams.get('s')
     if (search) {
       setTitle(`${t('Search')}: ${search}`)
@@ -34,7 +37,7 @@ const ProfileListPage = forwardRef(({ index }: { index?: number }, ref) => {
       setData({ type: 'domain', id: domain })
       return
     }
-  }, [])
+  }, [locationSearch])
 
   let content: React.ReactNode = null
   if (data?.type === 'search') {

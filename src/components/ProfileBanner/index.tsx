@@ -18,6 +18,7 @@ export default function ProfileBanner({ pubkey, banner }: { pubkey: string; bann
     <Image
       image={{ url: bannerUrl, pubkey }}
       alt={`${pubkey} banner`}
+      loading="eager"
       className="w-full"
       classNames={{
         wrapper: 'rounded-none aspect-3/1 w-full'

@@ -1,7 +1,11 @@
 import type { Filter } from 'nostr-tools'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IRelay, IRelayPool, TSubHandlers } from '@/types/relay-pool'
-import { RELAY_SUBSCRIPTION_EOSE_TIMEOUT, subscribeRelays } from './relay-subscription'
+import type { IRelay, IRelayPool, TSubCloser, TSubHandlers } from '@/types/relay-pool'
+import {
+  RELAY_SUBSCRIPTION_DRAIN_TIMEOUT,
+  RELAY_SUBSCRIPTION_EOSE_TIMEOUT,
+  subscribeRelays
+} from './relay-subscription'
 
 class FakeRelay implements IRelay {
   publishTimeout = 10_000
@@ -13,7 +17,7 @@ class FakeRelay implements IRelay {
   async publish() {}
   async auth() {}
 
-  subscribe(_filters: Filter[], handlers: TSubHandlers) {
+  subscribe(_filters: Filter[], handlers: TSubHandlers): TSubCloser {
     this.handlers = handlers
     this.subscribeCount++
     return { close: () => {} }
@@ -199,8 +203,8 @@ describe('subscribeRelays', () => {
     pool.relays.get('wss://one.example')!.emitEose()
     pool.relays.get('wss://two.example')!.emitClose('rate-limited')
 
-    expect(oneose).toHaveBeenNthCalledWith(1, false)
-    expect(oneose).toHaveBeenNthCalledWith(2, true)
+    expect(oneose).toHaveBeenNthCalledWith(1, false, expect.any(Number))
+    expect(oneose).toHaveBeenNthCalledWith(2, true, expect.any(Number))
   })
 
   it('only marks real EOSE eligible for authoritative snapshots', async () => {
@@ -217,7 +221,7 @@ describe('subscribeRelays', () => {
     pool.relays.get('closed')!.emitClose('blocked')
     await vi.advanceTimersByTimeAsync(RELAY_SUBSCRIPTION_EOSE_TIMEOUT)
     expect(onReadComplete).toHaveBeenCalledExactlyOnceWith('real')
-    expect(oneose).toHaveBeenLastCalledWith(true)
+    expect(oneose).toHaveBeenLastCalledWith(true, expect.any(Number))
   })
 
   it('uses an absolute EOSE deadline that includes connection time', async () => {
@@ -229,7 +233,7 @@ describe('subscribeRelays', () => {
     await vi.advanceTimersByTimeAsync(RELAY_SUBSCRIPTION_EOSE_TIMEOUT)
 
     expect(oneose).toHaveBeenCalledOnce()
-    expect(oneose).toHaveBeenCalledWith(true)
+    expect(oneose).toHaveBeenCalledWith(true, expect.any(Number))
   })
 
   it('settles an auth-required relay when authentication fails', async () => {
@@ -250,7 +254,7 @@ describe('subscribeRelays', () => {
     await flushPromises()
 
     expect(authenticate).toHaveBeenCalledOnce()
-    expect(oneose).toHaveBeenCalledWith(true)
+    expect(oneose).toHaveBeenCalledWith(true, expect.any(Number))
     expect(onclose).toHaveBeenCalledWith('wss://auth.example', 'auth-required: restricted')
   })
 
@@ -276,7 +280,44 @@ describe('subscribeRelays', () => {
 
     await flushPromises()
 
-    expect(oneose).toHaveBeenCalledWith(true)
+    expect(oneose).toHaveBeenCalledWith(true, expect.any(Number))
+  })
+
+  it('delivers received events before settling at the deadline', async () => {
+    const pool = new FakePool()
+    const relay = (await pool.ensureRelay('wss://slow.example')) as FakeRelay
+    const drain = vi.fn()
+    vi.spyOn(relay, 'subscribe').mockImplementation((_filters, handlers) => {
+      relay.handlers = handlers
+      return { close: () => {}, drain }
+    })
+    const oneose = vi.fn()
+    const onevent = vi.fn()
+    subscribeRelays(pool, ['wss://slow.example'], [{}], { oneose, onevent })
+    const deadline = Date.now() + RELAY_SUBSCRIPTION_EOSE_TIMEOUT
+    await vi.advanceTimersByTimeAsync(RELAY_SUBSCRIPTION_EOSE_TIMEOUT)
+    expect(drain).toHaveBeenCalledOnce()
+    expect(oneose).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1_500)
+    relay.handlers?.onevent?.({ id: 'verified-late' } as never)
+    relay.handlers?.ondrained?.()
+    expect(onevent).toHaveBeenCalledOnce()
+    expect(oneose).toHaveBeenCalledExactlyOnceWith(true, deadline)
+    await vi.advanceTimersByTimeAsync(RELAY_SUBSCRIPTION_DRAIN_TIMEOUT)
+    expect(oneose).toHaveBeenCalledOnce()
+  })
+
+  it('settles even when a drain is never answered', async () => {
+    const pool = new FakePool()
+    const relay = (await pool.ensureRelay('wss://stuck.example')) as FakeRelay
+    vi.spyOn(relay, 'subscribe').mockReturnValue({ close: () => {}, drain: () => {} })
+    const oneose = vi.fn()
+    subscribeRelays(pool, ['wss://stuck.example'], [{}], { oneose })
+    await vi.advanceTimersByTimeAsync(
+      RELAY_SUBSCRIPTION_EOSE_TIMEOUT + RELAY_SUBSCRIPTION_DRAIN_TIMEOUT
+    )
+    expect(oneose).toHaveBeenCalledOnce()
   })
 })
 

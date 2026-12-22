@@ -2,7 +2,7 @@ import dialogService from '@/services/dialog.service'
 import { createFollowListDraftEvent } from '@/lib/draft-event'
 import { getPubkeysFromPTags } from '@/lib/tag'
 import client from '@/services/client.service'
-import { createContext, useContext, useMemo, useRef } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNostr } from './NostrProvider'
 import { formatError } from '@/lib/error'
@@ -34,65 +34,72 @@ export function FollowListProvider({ children }: { children: React.ReactNode }) 
     [followListEvent]
   )
 
-  const follow = async (pubkey: string) => {
-    if (!accountPubkey) return
+  const follow = useCallback(
+    async (pubkey: string) => {
+      if (!accountPubkey) return
 
-    const followListEvent = await client.fetchFollowListEvent(accountPubkey)
-    if (!followListEvent) {
-      const result = await dialogService.confirm(t('FollowListNotFoundConfirmation'))
+      const followListEvent = await client.fetchFollowListEvent(accountPubkey)
+      if (!followListEvent) {
+        const result = await dialogService.confirm(t('FollowListNotFoundConfirmation'))
 
-      if (!result) {
-        return
+        if (!result) {
+          return
+        }
       }
-    }
-    if (currentAccountPubkey.current !== accountPubkey) return
-    const newFollowListDraftEvent = createFollowListDraftEvent(
-      (followListEvent?.tags ?? []).concat([['p', pubkey]]),
-      followListEvent?.content
-    )
-    try {
-      const newFollowListEvent = await publish(newFollowListDraftEvent)
-      if (newFollowListEvent.pubkey !== accountPubkey) return
-      await updateFollowListEvent(newFollowListEvent)
-    } catch (error) {
-      const errors = formatError(error)
-      errors.forEach((err) => {
-        toast.error(`Failed to follow: ${err}`, { duration: 10_000 })
-      })
-    }
-  }
-
-  const unfollow = async (pubkey: string) => {
-    if (!accountPubkey) return
-
-    const followListEvent = await client.fetchFollowListEvent(accountPubkey)
-    if (!followListEvent) return
-
-    const newFollowListDraftEvent = createFollowListDraftEvent(
-      followListEvent.tags.filter(([tagName, tagValue]) => tagName !== 'p' || tagValue !== pubkey),
-      followListEvent.content
-    )
-    try {
-      const newFollowListEvent = await publish(newFollowListDraftEvent)
-      if (newFollowListEvent.pubkey !== accountPubkey) return
-      await updateFollowListEvent(newFollowListEvent)
-    } catch (error) {
-      const errors = formatError(error)
-      errors.forEach((err) => {
-        toast.error(`Failed to unfollow: ${err}`, { duration: 10_000 })
-      })
-    }
-  }
-
-  return (
-    <FollowListContext.Provider
-      value={{
-        followingSet,
-        follow,
-        unfollow
-      }}
-    >
-      {children}
-    </FollowListContext.Provider>
+      if (currentAccountPubkey.current !== accountPubkey) return
+      const newFollowListDraftEvent = createFollowListDraftEvent(
+        (followListEvent?.tags ?? []).concat([['p', pubkey]]),
+        followListEvent?.content
+      )
+      try {
+        const newFollowListEvent = await publish(newFollowListDraftEvent)
+        if (newFollowListEvent.pubkey !== accountPubkey) return
+        await updateFollowListEvent(newFollowListEvent)
+      } catch (error) {
+        const errors = formatError(error)
+        errors.forEach((err) => {
+          toast.error(`Failed to follow: ${err}`, { duration: 10_000 })
+        })
+      }
+    },
+    [accountPubkey, publish, updateFollowListEvent, t]
   )
+
+  const unfollow = useCallback(
+    async (pubkey: string) => {
+      if (!accountPubkey) return
+
+      const followListEvent = await client.fetchFollowListEvent(accountPubkey)
+      if (!followListEvent) return
+
+      const newFollowListDraftEvent = createFollowListDraftEvent(
+        followListEvent.tags.filter(
+          ([tagName, tagValue]) => tagName !== 'p' || tagValue !== pubkey
+        ),
+        followListEvent.content
+      )
+      try {
+        const newFollowListEvent = await publish(newFollowListDraftEvent)
+        if (newFollowListEvent.pubkey !== accountPubkey) return
+        await updateFollowListEvent(newFollowListEvent)
+      } catch (error) {
+        const errors = formatError(error)
+        errors.forEach((err) => {
+          toast.error(`Failed to unfollow: ${err}`, { duration: 10_000 })
+        })
+      }
+    },
+    [accountPubkey, publish, updateFollowListEvent]
+  )
+
+  const value = useMemo(
+    () => ({
+      followingSet,
+      follow,
+      unfollow
+    }),
+    [followingSet, follow, unfollow]
+  )
+
+  return <FollowListContext.Provider value={value}>{children}</FollowListContext.Provider>
 }

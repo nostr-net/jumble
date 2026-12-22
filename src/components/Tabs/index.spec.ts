@@ -41,6 +41,10 @@ vi.mock('@/lib/utils', () => ({ cn: (...values: unknown[]) => values.filter(Bool
 vi.mock('@/providers/DeepBrowsingProvider', () => ({
   useDeepBrowsing: () => ({ deepBrowsing: harness.deepBrowsing })
 }))
+vi.mock('@/providers/ColumnLayoutProvider', () => ({ useNarrowLayout: () => false }))
+vi.mock('@/providers/ScreenSizeProvider', () => ({
+  useScreenSize: () => ({ isSmallScreen: false })
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (value: string) => value, i18n: { dir: () => harness.dir } })
 }))

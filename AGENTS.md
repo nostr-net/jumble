@@ -365,7 +365,7 @@ Renderer counterparts:
 
 The bridge exposed at `window.electron` has these namespaces:
 
-- `relay.*` — `ensure / publish / subscribe / closeSub / auth / close / setAllowInsecure / setTrustedInsecureRelayUrls`, plus event-stream listeners (`onSubEvent`, `onSubEose`, `onSubClose`, `onAuthRequest`) and `sendAuthResponse`. The renderer streams events back through `ipcRenderer.on`; the main process triggers AUTH signing via a request/response over IPC so the signer stays in the renderer.
+- `relay.*` — `ensure / publish / subscribe / closeSub / auth / close / setAllowInsecure / setTrustedInsecureRelayUrls`, plus event-stream listeners (`onSubBatch`, `onAuthRequest`) and `sendAuthResponse`. Subscription events, EOSE and close notifications arrive as ordered batches (`onSubBatch`); an event body is sent once per logical subscription and later relays report it as a compact `seen` record. The renderer streams events back through `ipcRenderer.on`; the main process triggers AUTH signing via a request/response over IPC so the signer stays in the renderer.
 - `secrets.*` — `isAvailable / load / save`. Writes are atomic (tmp + rename) and serialized via a Promise chain.
 - `localStorage.*` — `load / save`. Main-process encrypted mirror of the renderer's localStorage (`userData/renderer-state.enc`), used to recover state when Chromium's own storage is lost. The renderer restores it in `main.tsx` (via `restoreElectronLocalStorage`) before any app module is evaluated, and hooks `Storage.prototype` to back it up on every mutation.
 - `security.*` — `getStatus / setupPassword / unlock / reset`. Reports and controls which encryption layer backs the on-disk stores (see "Secrets Storage Model").

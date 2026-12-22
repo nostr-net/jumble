@@ -3,7 +3,7 @@ import { SPECIAL_TRUST_SCORE_FILTER_ID } from '@/constants'
 import client from '@/services/client.service'
 import fayan from '@/services/fayan.service'
 import storage from '@/services/local-storage.service'
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useNostr } from './NostrProvider'
 
 type TUserTrustContext = {
@@ -119,18 +119,21 @@ export function UserTrustProvider({ children }: { children: React.ReactNode }) {
     [minTrustScore, minTrustScoreMap]
   )
 
-  const updateMinTrustScore = (id: string, score: number) => {
-    if (score < 0 || score > 100) return
+  const updateMinTrustScore = useCallback(
+    (id: string, score: number) => {
+      if (score < 0 || score > 100) return
 
-    if (id === SPECIAL_TRUST_SCORE_FILTER_ID.DEFAULT) {
-      setMinTrustScore(score)
-      storage.setMinTrustScore(score)
-    } else {
-      const newMap = { ...minTrustScoreMap, [id]: score }
-      setMinTrustScoreMap(newMap)
-      storage.setMinTrustScoreMap(newMap)
-    }
-  }
+      if (id === SPECIAL_TRUST_SCORE_FILTER_ID.DEFAULT) {
+        setMinTrustScore(score)
+        storage.setMinTrustScore(score)
+      } else {
+        const newMap = { ...minTrustScoreMap, [id]: score }
+        setMinTrustScoreMap(newMap)
+        storage.setMinTrustScoreMap(newMap)
+      }
+    },
+    [minTrustScoreMap]
+  )
 
   const meetsMinTrustScore = useCallback(
     async (pubkey: string, minScore: number) => {
@@ -141,21 +144,35 @@ export function UserTrustProvider({ children }: { children: React.ReactNode }) {
     [currentPubkey]
   )
 
-  return (
-    <UserTrustContext.Provider
-      value={{
-        getTrustedPubkeys: () => (wotOwner === currentPubkey ? Array.from(wotScoreMap.keys()) : []),
-        minTrustScore,
-        minTrustScoreMap,
-        getMinTrustScore,
-        updateMinTrustScore,
-        isUserTrusted,
-        isSpammer,
-        meetsMinTrustScore,
-        pickRecommendedPubkeys
-      }}
-    >
-      {children}
-    </UserTrustContext.Provider>
+  const getTrustedPubkeys = useCallback(
+    () => (wotOwner === currentPubkey ? Array.from(wotScoreMap.keys()) : []),
+    [currentPubkey]
   )
+
+  const value = useMemo(
+    () => ({
+      getTrustedPubkeys,
+      minTrustScore,
+      minTrustScoreMap,
+      getMinTrustScore,
+      updateMinTrustScore,
+      isUserTrusted,
+      isSpammer,
+      meetsMinTrustScore,
+      pickRecommendedPubkeys
+    }),
+    [
+      getTrustedPubkeys,
+      minTrustScore,
+      minTrustScoreMap,
+      getMinTrustScore,
+      updateMinTrustScore,
+      isUserTrusted,
+      isSpammer,
+      meetsMinTrustScore,
+      pickRecommendedPubkeys
+    ]
+  )
+
+  return <UserTrustContext.Provider value={value}>{children}</UserTrustContext.Provider>
 }

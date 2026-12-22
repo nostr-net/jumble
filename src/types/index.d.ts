@@ -134,6 +134,12 @@ export type TFeedInfo = {
   hashtag?: string
 } | null
 
+export type TLayoutMode = 'single' | 'double' | 'deck'
+export type TDeckColumn = { id: string; feedInfo: TFeedInfo }
+/** An empty name means the default deck, shown with its translated label. */
+export type TDeck = { id: string; name: string; columns: TDeckColumn[] }
+export type TDeckState = { activeDeckId: string; decks: TDeck[] }
+
 export type TLanguage = 'en' | 'zh' | 'pl'
 
 export type TImetaInfo = {

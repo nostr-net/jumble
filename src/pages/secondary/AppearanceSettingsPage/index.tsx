@@ -6,9 +6,19 @@ import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { useTheme } from '@/providers/ThemeProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
-import { TProfilePictureAutoLoadPolicy } from '@/types'
-import { Check, Columns2, LayoutList, List, Monitor, Moon, PanelLeft, Sun } from 'lucide-react'
-import { forwardRef } from 'react'
+import { TLayoutMode, TProfilePictureAutoLoadPolicy } from '@/types'
+import {
+  Check,
+  Columns2,
+  Columns3,
+  LayoutList,
+  List,
+  Monitor,
+  Moon,
+  PanelLeft,
+  Sun
+} from 'lucide-react'
+import { forwardRef, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const THEMES = [
@@ -18,10 +28,11 @@ const THEMES = [
   { key: 'pure-black', label: 'Pure Black', icon: <Moon className="size-5 fill-current" /> }
 ] as const
 
-const LAYOUTS = [
-  { key: false, label: 'Two-column', icon: <Columns2 className="size-5" /> },
-  { key: true, label: 'Single-column', icon: <PanelLeft className="size-5" /> }
-] as const
+const LAYOUTS: { key: TLayoutMode; label: string; icon: ReactNode }[] = [
+  { key: 'double', label: 'Two-column', icon: <Columns2 className="size-5" /> },
+  { key: 'single', label: 'Single-column', icon: <PanelLeft className="size-5" /> },
+  { key: 'deck', label: 'Deck', icon: <Columns3 className="size-5" /> }
+]
 
 const NOTIFICATION_STYLES = [
   { key: 'detailed', label: 'Detailed', icon: <LayoutList className="size-5" /> },
@@ -33,12 +44,8 @@ const AppearanceSettingsPage = forwardRef(({ index }: { index?: number }, ref) =
   const { isSmallScreen } = useScreenSize()
   const { themeSetting, setThemeSetting, primaryColor, setPrimaryColor } = useTheme()
   const { profilePictureAutoLoadPolicy, setProfilePictureAutoLoadPolicy } = useContentPolicy()
-  const {
-    enableSingleColumnLayout,
-    updateEnableSingleColumnLayout,
-    notificationListStyle,
-    updateNotificationListStyle
-  } = useUserPreferences()
+  const { layoutMode, updateLayoutMode, notificationListStyle, updateNotificationListStyle } =
+    useUserPreferences()
 
   return (
     <SecondaryPageLayout ref={ref} index={index} title={t('Appearance')}>
@@ -73,14 +80,14 @@ const AppearanceSettingsPage = forwardRef(({ index }: { index?: number }, ref) =
 
         {!isSmallScreen && (
           <SettingsSection title={t('Column layout')}>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {LAYOUTS.map(({ key, label, icon }) => (
                 <OptionTile
-                  key={key.toString()}
-                  isSelected={enableSingleColumnLayout === key}
+                  key={key}
+                  isSelected={layoutMode === key}
                   icon={icon}
                   label={t(label)}
-                  onClick={() => updateEnableSingleColumnLayout(key)}
+                  onClick={() => updateLayoutMode(key)}
                 />
               ))}
             </div>

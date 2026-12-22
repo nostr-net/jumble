@@ -2,7 +2,11 @@ import type { Event, EventTemplate, Filter, VerifiedEvent } from 'nostr-tools'
 
 export type TSignAuthEvent = (authEvt: EventTemplate) => Promise<VerifiedEvent>
 
-export type TSubCloser = { close: (reason?: string) => void }
+export type TSubCloser = {
+  close: (reason?: string) => void
+  /** Calls `ondrained` once everything received so far has been delivered. */
+  drain?: () => void
+}
 
 export type TSubHandlers = {
   ondata?: (receivedAt?: number) => void
@@ -11,8 +15,10 @@ export type TSubHandlers = {
   receivedEvent?: (relay: IRelay, id: string) => void
   alreadyHaveEvent?: (id: string) => boolean
   onevent?: (evt: Event) => void
-  oneose?: (complete?: boolean) => void
-  onclose?: (reason: string) => void
+  /** `receivedAt` (ms) is when the EOSE arrived, not when delivery caught up with it. */
+  oneose?: (complete?: boolean, receivedAt?: number) => void
+  onclose?: (reason: string, receivedAt?: number) => void
+  ondrained?: () => void
   eoseTimeout?: number
 }
 

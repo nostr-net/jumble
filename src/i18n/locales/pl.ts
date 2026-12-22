@@ -1357,6 +1357,15 @@ export default {
       'Obliczenie dowodu pracy może zająć dużo czasu.',
     'Copy magnet link': 'Kopiuj link magnet',
     '{{count}} files': '{{count}} plików',
-    '{{count}} files_few': '{{count}} pliki'
+    '{{count}} files_few': '{{count}} pliki',
+    Hashtags: 'Hashtagi',
+    'Enter hashtag...': 'Wpisz hashtag...',
+    Deck: 'Deck',
+    'Add column': 'Dodaj kolumnę',
+    'Remove column': 'Usuń kolumnę',
+    Decks: 'Decki',
+    'New deck': 'Nowy deck',
+    'Enter deck name': 'Wpisz nazwę decku',
+    'Delete deck "{{name}}"?': 'Usunąć deck "{{name}}"?'
   }
 }

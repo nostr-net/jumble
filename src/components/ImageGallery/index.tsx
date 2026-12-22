@@ -6,7 +6,7 @@ import { useNotePreview } from '@/providers/NotePreviewProvider'
 import blossomService from '@/services/blossom.service'
 import modalManager from '@/services/modal-manager.service'
 import { TImetaInfo } from '@/types'
-import { ReactNode, useEffect, useMemo, useState } from 'react'
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { SlideImage } from 'yet-another-react-lightbox'
@@ -39,6 +39,9 @@ export default function ImageGallery({
   const [index, setIndex] = useState(-1)
   const [revealed, setRevealed] = useState(false)
   const shouldLoad = mustLoad || autoLoadMedia || revealed
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [nearViewport, setNearViewport] = useState(false)
+  const shouldPreload = shouldLoad && (nearViewport || index >= 0)
   const [slides, setSlides] = useState<SlideImage[]>(
     images.map(({ url, dim }) => ({ src: url, ...dim }))
   )
@@ -54,7 +57,28 @@ export default function ImageGallery({
   }, [index])
 
   useEffect(() => {
-    if (!shouldLoad) return
+    if (!shouldLoad || nearViewport) return
+    const element = rootRef.current
+    if (!element) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+        setNearViewport(true)
+        observer.disconnect()
+      },
+      // Lightbox slides are preloaded well before the gallery scrolls into view.
+      { rootMargin: '800px 0px' }
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [shouldLoad, nearViewport])
+
+  useEffect(() => {
+    if (!shouldPreload) return
     let cancelled = false
     const loadImages = async () => {
       const slides = await Promise.all(
@@ -103,7 +127,7 @@ export default function ImageGallery({
     return () => {
       cancelled = true
     }
-  }, [images, shouldLoad])
+  }, [images, shouldPreload])
 
   const handlePhotoClick = (event: React.MouseEvent, current: number) => {
     event.preventDefault()
@@ -159,7 +183,7 @@ export default function ImageGallery({
   }
 
   return (
-    <div className={cn('w-full', className)}>
+    <div ref={rootRef} className={cn('w-full', className)}>
       {imageContent}
       {index >= 0 &&
         createPortal(

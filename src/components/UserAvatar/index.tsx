@@ -22,6 +22,17 @@ const UserAvatarSizeCnMap = {
   tiny: 'w-4 h-4'
 }
 
+const UserAvatarSizePxMap = {
+  large: 96,
+  big: 64,
+  semiBig: 48,
+  normal: 40,
+  medium: 36,
+  small: 28,
+  xSmall: 20,
+  tiny: 16
+}
+
 export default function UserAvatar({
   userId,
   className,
@@ -79,6 +90,12 @@ export function SimpleUserAvatar({
     () => (profile?.pubkey ? generateImageByPubkey(profile.pubkey) : ''),
     [profile]
   )
+  // 240px is the smallest served variant and already >= 2.5x even for the
+  // largest avatar, so wider variants only waste bandwidth.
+  const resizeWidth = useMemo(() => {
+    const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+    return Math.min(Math.round(UserAvatarSizePxMap[size] * dpr), 240)
+  }, [size])
 
   if (!ignorePolicy && !autoLoadProfilePicture) {
     return null
@@ -101,6 +118,7 @@ export function SimpleUserAvatar({
       classNames={{
         wrapper: cn('shrink-0 rounded-full bg-background', UserAvatarSizeCnMap[size], className)
       }}
+      resizeWidth={resizeWidth}
       onClick={onClick}
     />
   )

@@ -1,27 +1,28 @@
 import { IS_COMMUNITY_MODE, COMMUNITY_RELAY_SETS, COMMUNITY_RELAYS } from '@/constants'
-import { getRelaySetFromEvent } from '@/lib/event-metadata'
 import { isWebsocketUrl, normalizeUrl } from '@/lib/url'
-import indexedDb from '@/services/indexed-db.service'
 import storage from '@/services/local-storage.service'
-import { TFeedInfo, TFeedType, TRelaySet } from '@/types'
-import { kinds } from 'nostr-tools'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { TFeedInfo, TFeedType } from '@/types'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useFavoriteRelays } from './FavoriteRelaysProvider'
 import { useNostr } from './NostrProvider'
+
+type TSwitchFeedOptions = {
+  activeRelaySetId?: string | null
+  pubkey?: string | null
+  relay?: string | null
+  hashtag?: string | null
+}
 
 type TFeedContext = {
   feedInfo: TFeedInfo
   relayUrls: string[]
   isReady: boolean
-  switchFeed: (
-    feedType: TFeedType | null,
-    options?: {
-      activeRelaySetId?: string
-      pubkey?: string
-      relay?: string | null
-      hashtag?: string | null
-    }
-  ) => Promise<void>
+  switchFeed: (feedType: TFeedType | null, options?: TSwitchFeedOptions) => void
+}
+
+type TFeedScope = {
+  feedInfo: TFeedInfo
+  onFeedInfoChange: (feedInfo: TFeedInfo) => void
 }
 
 const FeedContext = createContext<TFeedContext | undefined>(undefined)
@@ -34,208 +35,192 @@ export const useFeed = () => {
   return context
 }
 
-export function FeedProvider({ children }: { children: React.ReactNode }) {
-  const { pubkey, isInitialized } = useNostr()
-  const { relaySets } = useFavoriteRelays()
+export function FeedProvider({
+  scope,
+  children
+}: {
+  scope?: TFeedScope
+  children: React.ReactNode
+}) {
+  const { pubkey, isInitialized, retryAccountRead } = useNostr()
+  const { relaySets, isLoadingRelaySets } = useFavoriteRelays()
   const [relayUrls, setRelayUrls] = useState<string[]>([])
   const [isReady, setIsReady] = useState(false)
   const [feedInfo, setFeedInfo] = useState<TFeedInfo>(null)
   const feedInfoRef = useRef<TFeedInfo>(feedInfo)
+  // A relay set that was requested before the favorites finished loading. Any later
+  // request replaces it. `restoring` marks a feed its owner already knows about.
+  const [pendingRelaySet, setPendingRelaySet] = useState<{ id: string; restoring: boolean } | null>(
+    null
+  )
+  const isScoped = !!scope
+  const scopeFeedInfo = scope?.feedInfo ?? null
+  const scopeFeedInfoRef = useRef<TFeedInfo>(scopeFeedInfo)
+  const onFeedInfoChangeRef = useRef(scope?.onFeedInfoChange)
 
   useEffect(() => {
-    const init = async () => {
-      if (!isInitialized) {
+    scopeFeedInfoRef.current = scopeFeedInfo
+    onFeedInfoChangeRef.current = scope?.onFeedInfoChange
+  })
+
+  const applyFeed = useCallback(
+    (newFeedInfo: NonNullable<TFeedInfo>, urls: string[], restoring: boolean) => {
+      feedInfoRef.current = newFeedInfo
+      setFeedInfo(newFeedInfo)
+      setRelayUrls(urls)
+      if (!isScoped) {
+        storage.setFeedInfo(newFeedInfo, pubkey)
+      } else if (!restoring) {
+        onFeedInfoChangeRef.current?.(newFeedInfo)
+      }
+      setIsReady(true)
+    },
+    [isScoped, pubkey]
+  )
+
+  // Without a feed, pages offer the feed chooser. The stored selection is kept, so a
+  // relay set that is missing now can still come back.
+  const clearFeed = useCallback(() => {
+    feedInfoRef.current = null
+    setFeedInfo(null)
+    setRelayUrls([])
+    setIsReady(true)
+  }, [])
+
+  const openFeed = useCallback(
+    (feedType: TFeedType | null, options: TSwitchFeedOptions, restoring: boolean) => {
+      setPendingRelaySet(null)
+      if (!feedType) {
+        clearFeed()
         return
       }
-
-      const currentFeedInfo = feedInfoRef.current
-      if (currentFeedInfo) {
-        if (currentFeedInfo.feedType !== 'following' && currentFeedInfo.feedType !== 'pinned') {
+      if (feedType === 'relay') {
+        const normalizedUrl = normalizeUrl(options.relay ?? '')
+        if (normalizedUrl && isWebsocketUrl(normalizedUrl)) {
+          applyFeed({ feedType, id: normalizedUrl }, [normalizedUrl], restoring)
           return
         }
-        return pubkey
-          ? await switchFeed(currentFeedInfo.feedType, { pubkey })
-          : await switchFeed(null)
       }
-
-      let feedInfo: TFeedInfo = null
-      if (pubkey) {
-        const storedFeedInfo = storage.getFeedInfo(pubkey)
-        if (storedFeedInfo) {
-          feedInfo = storedFeedInfo
+      if (feedType === 'relays') {
+        const id = options.activeRelaySetId
+        const relaySet =
+          relaySets.find((set) => set.id === id) ??
+          // Community sets are fixed by the build, so a stale stored id has no
+          // meaning anymore; the home feed opens the default one.
+          (IS_COMMUNITY_MODE && !isScoped ? COMMUNITY_RELAY_SETS[0] : undefined)
+        if (relaySet) {
+          applyFeed({ feedType, id: relaySet.id }, relaySet.relayUrls, restoring)
+        } else if (id) {
+          setIsReady(false)
+          setPendingRelaySet({ id, restoring })
         } else {
-          if (!IS_COMMUNITY_MODE) {
-            feedInfo = { feedType: 'following' }
-          }
+          clearFeed()
         }
+        return
+      }
+      if ((feedType === 'following' || feedType === 'pinned') && options.pubkey) {
+        applyFeed({ feedType }, [], restoring)
+        return
+      }
+      if (feedType === 'hashtag' && options.hashtag) {
+        applyFeed({ feedType, hashtag: options.hashtag }, [], restoring)
+        return
+      }
+      setIsReady(true)
+    },
+    [applyFeed, clearFeed, isScoped, relaySets]
+  )
+
+  useEffect(() => {
+    if (!pendingRelaySet) return
+    const relaySet = relaySets.find((set) => set.id === pendingRelaySet.id)
+    if (relaySet) {
+      applyFeed(
+        { feedType: 'relays', id: relaySet.id },
+        relaySet.relayUrls,
+        pendingRelaySet.restoring
+      )
+    } else if (isLoadingRelaySets && !retryAccountRead) {
+      // A failed account read never finishes loading on its own.
+      return
+    } else {
+      clearFeed()
+    }
+    setPendingRelaySet(null)
+  }, [pendingRelaySet, relaySets, isLoadingRelaySets, retryAccountRead, applyFeed, clearFeed])
+
+  const switchFeed = useCallback(
+    (feedType: TFeedType | null, options: TSwitchFeedOptions = {}) =>
+      openFeed(feedType, options, false),
+    [openFeed]
+  )
+
+  const restoreFeed = (feedInfo: NonNullable<TFeedInfo>) =>
+    openFeed(
+      feedInfo.feedType,
+      {
+        activeRelaySetId: feedInfo.id,
+        relay: feedInfo.id,
+        hashtag: feedInfo.hashtag,
+        pubkey
+      },
+      true
+    )
+
+  useEffect(() => {
+    if (!isInitialized) return
+
+    const currentFeedInfo = feedInfoRef.current
+    if (currentFeedInfo) {
+      // Only these feeds depend on the account.
+      if (currentFeedInfo.feedType === 'following' || currentFeedInfo.feedType === 'pinned') {
+        openFeed(pubkey ? currentFeedInfo.feedType : null, { pubkey }, true)
+      }
+      return
+    }
+
+    let feedInfo: TFeedInfo = null
+    if (isScoped) {
+      feedInfo = scopeFeedInfoRef.current
+    } else {
+      if (pubkey) {
+        feedInfo =
+          storage.getFeedInfo(pubkey) ?? (IS_COMMUNITY_MODE ? null : { feedType: 'following' })
       }
       if (!feedInfo && IS_COMMUNITY_MODE) {
         feedInfo =
           COMMUNITY_RELAY_SETS.length > 0
-            ? {
-                feedType: 'relays',
-                id: COMMUNITY_RELAY_SETS[0].id,
-                name: COMMUNITY_RELAY_SETS[0].name
-              }
+            ? { feedType: 'relays', id: COMMUNITY_RELAY_SETS[0].id }
             : { feedType: 'relay', id: COMMUNITY_RELAYS[0] }
       }
-
-      if (feedInfo?.feedType === 'relays') {
-        return await switchFeed('relays', { activeRelaySetId: feedInfo.id })
-      }
-
-      if (feedInfo?.feedType === 'relay') {
-        return await switchFeed('relay', { relay: feedInfo.id })
-      }
-
-      // update following feed if pubkey changes
-      if (feedInfo?.feedType === 'following' && pubkey) {
-        return await switchFeed('following', { pubkey })
-      }
-
-      // update pinned feed if pubkey changes
-      if (feedInfo?.feedType === 'pinned' && pubkey) {
-        return await switchFeed('pinned', { pubkey })
-      }
-
-      // restore hashtag feed
-      if (feedInfo?.feedType === 'hashtag' && feedInfo.hashtag) {
-        return await switchFeed('hashtag', { hashtag: feedInfo.hashtag })
-      }
-
-      setIsReady(true)
     }
 
-    init()
-  }, [pubkey, isInitialized])
+    if (feedInfo) restoreFeed(feedInfo)
+    else openFeed(null, {}, true)
+  }, [pubkey, isInitialized, isScoped])
 
-  const switchFeed = async (
-    feedType: TFeedType | null,
-    options: {
-      activeRelaySetId?: string | null
-      pubkey?: string | null
-      relay?: string | null
-      hashtag?: string | null
-    } = {}
-  ) => {
-    if (!feedType) {
-      setFeedInfo(null)
-      feedInfoRef.current = null
-      setRelayUrls([])
-      return
+  // Another tab can change the feed of a column that is already open here.
+  useEffect(() => {
+    if (!isInitialized || !scopeFeedInfo) return
+    const current = feedInfoRef.current
+    if (
+      current?.feedType !== scopeFeedInfo.feedType ||
+      current.id !== scopeFeedInfo.id ||
+      current.hashtag !== scopeFeedInfo.hashtag
+    ) {
+      restoreFeed(scopeFeedInfo)
     }
+  }, [scopeFeedInfo])
 
-    setIsReady(false)
-    if (feedType === 'relay') {
-      const normalizedUrl = normalizeUrl(options.relay ?? '')
-      if (!normalizedUrl || !isWebsocketUrl(normalizedUrl)) {
-        setIsReady(true)
-        return
-      }
-
-      const newFeedInfo = { feedType, id: normalizedUrl }
-      setFeedInfo(newFeedInfo)
-      feedInfoRef.current = newFeedInfo
-      setRelayUrls([normalizedUrl])
-      storage.setFeedInfo(newFeedInfo, pubkey)
-      setIsReady(true)
-      return
-    }
-    if (feedType === 'relays') {
-      const relaySetId = options.activeRelaySetId ?? (relaySets.length > 0 ? relaySets[0].id : null)
-      let relaySet: TRelaySet | null
-      if (IS_COMMUNITY_MODE) {
-        relaySet =
-          COMMUNITY_RELAY_SETS.find((set) => set.id === relaySetId) ??
-          (COMMUNITY_RELAY_SETS.length > 0 ? COMMUNITY_RELAY_SETS[0] : null)
-      } else {
-        if (!relaySetId || !pubkey) {
-          setIsReady(true)
-          return
-        }
-
-        relaySet =
-          relaySets.find((set) => set.id === relaySetId) ??
-          (relaySets.length > 0 ? relaySets[0] : null)
-
-        if (!relaySet) {
-          const storedRelaySetEvent = await indexedDb.getReplaceableEvent(
-            pubkey,
-            kinds.Relaysets,
-            relaySetId
-          )
-          if (storedRelaySetEvent) {
-            relaySet = getRelaySetFromEvent(storedRelaySetEvent)
-          }
-        }
-      }
-
-      if (relaySet) {
-        const newFeedInfo = { feedType, id: relaySet.id }
-        setFeedInfo(newFeedInfo)
-        feedInfoRef.current = newFeedInfo
-        setRelayUrls(relaySet.relayUrls)
-        storage.setFeedInfo(newFeedInfo, pubkey)
-        setIsReady(true)
-      }
-      setIsReady(true)
-      return
-    }
-    if (feedType === 'following') {
-      if (!options.pubkey) {
-        setIsReady(true)
-        return
-      }
-      const newFeedInfo = { feedType }
-      setFeedInfo(newFeedInfo)
-      feedInfoRef.current = newFeedInfo
-      storage.setFeedInfo(newFeedInfo, pubkey)
-
-      setRelayUrls([])
-      setIsReady(true)
-      return
-    }
-    if (feedType === 'pinned') {
-      if (!options.pubkey) {
-        setIsReady(true)
-        return
-      }
-      const newFeedInfo = { feedType }
-      setFeedInfo(newFeedInfo)
-      feedInfoRef.current = newFeedInfo
-      storage.setFeedInfo(newFeedInfo, pubkey)
-
-      setRelayUrls([])
-      setIsReady(true)
-      return
-    }
-    if (feedType === 'hashtag') {
-      if (!options.hashtag) {
-        setIsReady(true)
-        return
-      }
-      const newFeedInfo = { feedType, hashtag: options.hashtag }
-      setFeedInfo(newFeedInfo)
-      feedInfoRef.current = newFeedInfo
-      storage.setFeedInfo(newFeedInfo, pubkey)
-
-      setRelayUrls([])
-      setIsReady(true)
-      return
-    }
-    setIsReady(true)
-  }
-
-  return (
-    <FeedContext.Provider
-      value={{
-        feedInfo,
-        relayUrls,
-        isReady,
-        switchFeed
-      }}
-    >
-      {children}
-    </FeedContext.Provider>
+  const value = useMemo(
+    () => ({
+      feedInfo,
+      relayUrls,
+      isReady,
+      switchFeed
+    }),
+    [feedInfo, relayUrls, isReady, switchFeed]
   )
+
+  return <FeedContext.Provider value={value}>{children}</FeedContext.Provider>
 }

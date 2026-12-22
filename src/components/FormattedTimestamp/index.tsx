@@ -1,3 +1,4 @@
+import { useMinuteTick } from '@/hooks/useMinuteTick'
 import { canHover } from '@/lib/device'
 import dayjs from 'dayjs'
 import { useMemo } from 'react'
@@ -33,6 +34,9 @@ function FormattedTimestampContent({
   const now = dayjs()
 
   const diffMonth = now.diff(time, 'month')
+  // Relative labels age with time; absolute dates never change, so they must not
+  // subscribe to the shared minute ticker.
+  useMinuteTick(diffMonth < 2)
   if (diffMonth >= 2) {
     return t('date', { timestamp: time.valueOf() })
   }

@@ -6,6 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSecondaryPage } from '@/PageManager'
 import { DeepBrowsingProvider } from '@/providers/DeepBrowsingProvider'
 import { PageActiveContext } from '@/providers/PageActiveProvider'
+import { ScrollAreaProvider } from '@/providers/ScrollAreaProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import { ChevronLeft } from 'lucide-react'
@@ -92,33 +93,39 @@ const SecondaryPageLayout = forwardRef(
           active={currentIndex === index}
           scrollAreaRef={windowScroll || noScrollArea ? undefined : scrollAreaRef}
         >
-          {noScrollArea ? (
-            <div
-              ref={scrollAreaRef}
-              className="flex h-full flex-col"
-              style={
-                windowScroll
-                  ? { height: 'calc(var(--vh) - var(--bottom-bar-offset, 0px))' }
-                  : undefined
-              }
-            >
-              {content}
-            </div>
-          ) : (
-            <ScrollArea
-              windowScroll={windowScroll}
-              className={windowScroll ? undefined : 'h-full overflow-auto'}
-              style={windowScroll ? { paddingBottom: 'var(--bottom-bar-offset, 0px)' } : undefined}
-              scrollBarClassName="z-30 pt-12"
-              ref={scrollAreaRef}
-            >
-              {content}
-              <div className="h-4" />
-            </ScrollArea>
-          )}
-          {displayScrollToTopButton && (
-            <ScrollToTopButton scrollAreaRef={windowScroll ? undefined : scrollAreaRef} />
-          )}
+          <ScrollAreaProvider
+            scrollAreaRef={windowScroll || noScrollArea ? undefined : scrollAreaRef}
+          >
+            {noScrollArea ? (
+              <div
+                ref={scrollAreaRef}
+                className="flex h-full flex-col"
+                style={
+                  windowScroll
+                    ? { height: 'calc(var(--vh) - var(--bottom-bar-offset, 0px))' }
+                    : undefined
+                }
+              >
+                {content}
+              </div>
+            ) : (
+              <ScrollArea
+                windowScroll={windowScroll}
+                className={windowScroll ? undefined : 'h-full overflow-auto'}
+                style={
+                  windowScroll ? { paddingBottom: 'var(--bottom-bar-offset, 0px)' } : undefined
+                }
+                scrollBarClassName="z-30 pt-12"
+                ref={scrollAreaRef}
+              >
+                {content}
+                <div className="h-4" />
+              </ScrollArea>
+            )}
+            {displayScrollToTopButton && (
+              <ScrollToTopButton scrollAreaRef={windowScroll ? undefined : scrollAreaRef} />
+            )}
+          </ScrollAreaProvider>
         </DeepBrowsingProvider>
       </PageActiveContext.Provider>
     )

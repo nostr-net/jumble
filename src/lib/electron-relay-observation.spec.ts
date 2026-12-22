@@ -50,13 +50,12 @@ function setup() {
   }
   const relayBridge = {
     onObservation: listen(IPC_CHANNELS.observation),
-    onSubEvent: listen(IPC_CHANNELS.subEvent),
-    onSubEose: listen(IPC_CHANNELS.subEose),
-    onSubClose: listen(IPC_CHANNELS.subClose),
+    onSubBatch: listen(IPC_CHANNELS.subBatch),
     onAuthRequest: listen(IPC_CHANNELS.authRequest),
-    subscribe: async (id: string, relayUrl: string, filters: Filter[]) =>
-      manager.subscribe(id, relayUrl, filters),
+    subscribe: async (id: string, relayUrl: string, filters: Filter[], groupId?: string) =>
+      manager.subscribe(id, relayUrl, filters, groupId),
     closeSub: async (id: string) => manager.closeSub(id),
+    drainSub: async (id: string) => manager.drainSub(id),
     auth: async (relayUrl: string) => manager.auth(relayUrl),
     publish: async (relayUrl: string, evt: NEvent, timeout: number, id?: string) => {
       try {
@@ -79,6 +78,106 @@ beforeEach(() => {
   mocks.physicalRelays.clear()
 })
 afterEach(() => vi.useRealTimers())
+
+describe('Electron subscription batches', () => {
+  const relayUrls = ['wss://a.example/', 'wss://b.example/']
+
+  async function open(createHandlers: (index: number) => TSubHandlers) {
+    const physical: TSubHandlers[] = []
+    relayUrls.forEach((relayUrl, index) =>
+      mocks.physicalRelays.set(relayUrl, {
+        url: relayUrl,
+        publishTimeout: 10_000,
+        publish: async () => {},
+        auth: async () => {},
+        subscribe: (_filters, handlers) => {
+          physical[index] = handlers
+          return { close: () => {}, drain: () => handlers.ondrained?.() }
+        }
+      })
+    )
+    const { pool } = setup()
+    const subs = relayUrls.map((relayUrl, index) =>
+      pool.getRelay(relayUrl).subscribe([{}], createHandlers(index))
+    )
+    await Promise.resolve()
+    return { physical, subs }
+  }
+
+  it('delivers events, EOSE and terminal closes without waiting for the batch timer', async () => {
+    const calls: unknown[] = []
+    const { physical } = await open(() => ({
+      onevent: () => calls.push('event'),
+      oneose: (complete, at) => calls.push([complete, at]),
+      onclose: (reason) => calls.push(reason)
+    }))
+    physical[0].onevent?.(event)
+    physical[0].oneose?.(true, 123)
+    physical[0].onclose?.('auth-required: sign in')
+    expect(calls).toEqual(['event', [true, 123], 'auth-required: sign in'])
+  })
+
+  it('hands the only queued body to a surviving group member', async () => {
+    const known = new Set<string>()
+    const alreadyHaveEvent = (id: string) => known.has(id) || !known.add(id)
+    const onevent = vi.fn()
+    const { physical, subs } = await open(() => ({ alreadyHaveEvent, onevent }))
+    physical[0].onevent?.(event)
+    physical[1].onevent?.(event)
+    subs[0].close()
+    await vi.advanceTimersByTimeAsync(20)
+    expect(onevent).toHaveBeenCalledExactlyOnceWith(event)
+  })
+
+  it('resends a body that was discarded before anyone else saw the event', async () => {
+    const alreadyHaveEvent = () => false
+    const onevent = vi.fn()
+    const { physical, subs } = await open(() => ({ alreadyHaveEvent, onevent }))
+    physical[0].onevent?.(event)
+    subs[0].close()
+    physical[1].onevent?.(event)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(onevent).toHaveBeenCalledExactlyOnceWith(event)
+  })
+
+  it('keeps dispatching a batch after a handler throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onevent = vi.fn()
+    const { physical } = await open((index) => ({
+      onevent: () => {
+        if (index === 0) throw new Error('broken handler')
+        onevent()
+      }
+    }))
+    physical[0].onevent?.(event)
+    physical[1].onevent?.(event)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(onevent).toHaveBeenCalledOnce()
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+  })
+
+  it('reports an event replayed by the same relay only once', async () => {
+    const receivedEvent = vi.fn()
+    const { physical } = await open(() => ({ receivedEvent }))
+    physical[0].onevent?.(event)
+    await vi.advanceTimersByTimeAsync(20)
+    physical[0].onevent?.(event)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(receivedEvent).toHaveBeenCalledOnce()
+  })
+
+  it('delivers queued events ahead of the drain answer', async () => {
+    const calls: string[] = []
+    const { physical, subs } = await open(() => ({
+      onevent: () => calls.push('event'),
+      ondrained: () => calls.push('drained')
+    }))
+    physical[0].onevent?.(event)
+    subs[0].drain?.()
+    expect(calls).toEqual(['event', 'drained'])
+  })
+})
 
 describe('Electron relay observation transport', () => {
   it('transports first matching data and deduplicates it before application delivery', async () => {
@@ -134,7 +233,8 @@ describe('Electron relay observation transport', () => {
       await Promise.resolve()
       await Promise.resolve()
       handlers.oneose?.(complete)
-      expect(oneose).toHaveBeenCalledExactlyOnceWith(true)
+      await vi.advanceTimersByTimeAsync(20)
+      expect(oneose).toHaveBeenCalledExactlyOnceWith(true, expect.any(Number))
       if (complete) expect(onReadComplete).toHaveBeenCalledExactlyOnceWith(url)
       else expect(onReadComplete).not.toHaveBeenCalled()
       sub.close()
