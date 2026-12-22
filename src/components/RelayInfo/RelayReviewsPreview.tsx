@@ -1,12 +1,6 @@
 import { useSecondaryPage } from '@/PageManager'
 import { Button } from '@/components/ui/button'
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious
-} from '@/components/ui/carousel'
+import { Carousel, CarouselItem } from '@/components/ui/carousel'
 import { ExtendedKind } from '@/constants'
 import { compareEvents } from '@/lib/event'
 import { getStarsFromRelayReviewEvent } from '@/lib/event-metadata'
@@ -19,7 +13,6 @@ import { useNostr } from '@/providers/NostrProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import { useUserTrust } from '@/providers/UserTrustProvider'
 import client from '@/services/client.service'
-import { WheelGesturesPlugin } from 'embla-carousel-wheel-gestures'
 import { Filter, NostrEvent } from 'nostr-tools'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -122,8 +115,8 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
           </div>
           <div
             className={cn(
-              'text-sm text-muted-foreground',
-              count > 0 && 'cursor-pointer underline hover:text-foreground'
+              'text-muted-foreground text-sm',
+              count > 0 && 'hover:text-foreground cursor-pointer underline'
             )}
             onClick={() => {
               if (count > 0) {
@@ -146,7 +139,7 @@ export default function RelayReviewsPreview({ relayUrl }: { relayUrl: string }) 
       {myReview || reviews.length > 0 ? (
         <ReviewCarousel relayUrl={relayUrl} myReview={myReview} reviews={reviews} />
       ) : !showEditor ? (
-        <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
+        <div className="text-muted-foreground flex items-center justify-center p-4 text-sm">
           {initialized ? t('No reviews yet. Be the first to write one!') : t('Loading...')}
         </div>
       ) : null}
@@ -168,36 +161,27 @@ function ReviewCarousel({
   const showPreviousAndNext = useMemo(() => canHover(), [])
 
   return (
-    <Carousel
-      opts={{
-        skipSnaps: true
-      }}
-      plugins={[WheelGesturesPlugin()]}
-    >
-      <CarouselContent className="ms-4 me-2">
-        {myReview && (
-          <Item key={myReview.id}>
-            <RelayReviewCard event={myReview} className="border-primary/60 bg-primary/5" />
-          </Item>
-        )}
-        {reviews.slice(0, 10).map((evt) => (
-          <Item key={evt.id}>
-            <RelayReviewCard event={evt} />
-          </Item>
-        ))}
-        {reviews.length > 10 && (
-          <Item>
-            <div
-              className="flex h-full cursor-pointer items-center justify-center rounded-lg border bg-muted/20 p-3 hover:bg-muted"
-              onClick={() => push(toRelayReviews(relayUrl))}
-            >
-              <div className="text-sm text-muted-foreground">{t('View more reviews')}</div>
-            </div>
-          </Item>
-        )}
-      </CarouselContent>
-      {showPreviousAndNext && <CarouselPrevious />}
-      {showPreviousAndNext && <CarouselNext />}
+    <Carousel className="scroll-ps-4 ps-4 pe-2" showArrows={showPreviousAndNext}>
+      {myReview && (
+        <Item key={myReview.id}>
+          <RelayReviewCard event={myReview} className="border-primary/60 bg-primary/5" />
+        </Item>
+      )}
+      {reviews.slice(0, 10).map((evt) => (
+        <Item key={evt.id}>
+          <RelayReviewCard event={evt} />
+        </Item>
+      ))}
+      {reviews.length > 10 && (
+        <Item>
+          <div
+            className="bg-muted/20 hover:bg-muted flex h-full cursor-pointer items-center justify-center rounded-lg border p-3"
+            onClick={() => push(toRelayReviews(relayUrl))}
+          >
+            <div className="text-muted-foreground text-sm">{t('View more reviews')}</div>
+          </div>
+        </Item>
+      )}
     </Carousel>
   )
 }
@@ -208,7 +192,7 @@ function Item({ children }: { children: React.ReactNode }) {
   return (
     <CarouselItem
       className={cn(
-        'basis-11/12 ps-0 pe-2',
+        'basis-11/12 pe-2',
         enableSingleColumnLayout ? 'md:basis-5/12 lg:basis-7/12' : 'lg:basis-2/3 2xl:basis-5/12'
       )}
     >

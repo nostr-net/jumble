@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { useNativeNavigation } from './hooks/use-native-navigation'
 import { useElementWidth } from './hooks/useElementWidth'
 import Sidebar from '@/components/Sidebar'
@@ -318,7 +319,7 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
   // Offset 0 is its inline start in both writing directions.
   const revealMainColumn = useCallback(() => {
     if (!stateRef.current.enableDeckLayout) return
-    stripRef.current?.scrollTo({ left: 0, behavior: 'smooth' })
+    stripRef.current?.scrollTo({ left: 0, behavior: getScrollBehavior('smooth') })
   }, [])
 
   const navigatePrimaryPage = useCallback(
@@ -379,7 +380,7 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
         if (!strip) return
         const maxScroll = strip.scrollWidth - strip.clientWidth
         const isRtl = getComputedStyle(strip).direction === 'rtl'
-        strip.scrollTo({ left: isRtl ? -maxScroll : maxScroll, behavior: 'smooth' })
+        strip.scrollTo({ left: isRtl ? -maxScroll : maxScroll, behavior: getScrollBehavior('smooth') })
       })
     })
   }
@@ -548,7 +549,10 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                         {secondaryStack.map((item, index) => (
                           <div
                             key={item.index}
-                            className={cn(!enableSingleColumnLayout && 'h-full w-full')}
+                            className={cn(
+                              'animate-page-enter',
+                              !enableSingleColumnLayout && 'h-full w-full'
+                            )}
                             style={{
                               display: index === secondaryStack.length - 1 ? 'block' : 'none'
                             }}
@@ -662,7 +666,7 @@ export function ColumnStackHost({
         {stack.map((item, index) => (
           <div
             key={item.index}
-            className="h-full w-full"
+            className="animate-page-enter h-full w-full"
             style={{ display: index === stack.length - 1 ? 'block' : 'none' }}
           >
             <SecondaryPageLocationProvider url={item.url}>
@@ -737,13 +741,13 @@ function isCurrentPage(stack: TStackItem[], url: string) {
 function findAndCloneElement(url: string, index: number) {
   const path = url.split('?')[0].split('#')[0]
   for (const { matcher, element, hideBottomBar } of SECONDARY_ROUTES) {
-    const match = matcher(path)
-    if (!match) continue
+    const params = matcher(path)
+    if (!params) continue
 
     if (!element) return {}
     const ref = createRef<TPageRef>()
     return {
-      element: cloneElement(element, { ...match.params, index, ref } as any),
+      element: cloneElement(element, { ...params, index, ref } as any),
       ref,
       hideBottomBar
     }

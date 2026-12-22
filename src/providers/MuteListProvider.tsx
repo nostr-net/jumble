@@ -10,7 +10,7 @@ import { Event, kinds } from 'nostr-tools'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { parseTagList } from '@/lib/tag-list'
 import { useNostr } from './NostrProvider'
 
 type TMuteListContext = {
@@ -107,7 +107,7 @@ export function MuteListProvider({ children }: { children: React.ReactNode }) {
           await indexedDb.putDecryptedContent(muteListEvent.id, plainText)
         }
 
-        const privateTags = z.array(z.array(z.string())).parse(JSON.parse(plainText))
+        const privateTags = parseTagList(JSON.parse(plainText))
         return { privateTags, wasNip04 }
       } catch (error) {
         console.error('Failed to decrypt mute list content', error)

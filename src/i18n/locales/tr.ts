@@ -415,6 +415,7 @@ export default {
     Never: 'Asla',
     'Click to load image': 'Resmi yüklemek için tıklayın',
     'Click to load media': 'Medyayı yüklemek için tıklayın',
+    'Play video': 'Videoyu oynat',
     'Click to load YouTube video': 'YouTube videosunu yüklemek için tıklayın',
     'Click to load X post': 'X gönderisini yüklemek için tıklayın',
     '{{count}} reviews': '{{count}} inceleme',
@@ -1352,6 +1353,17 @@ export default {
     Decks: 'Panolar',
     'New deck': 'Yeni pano',
     'Enter deck name': 'Pano adını girin',
-    'Delete deck "{{name}}"?': '"{{name}}" panosu silinsin mi?'
+    'Delete deck "{{name}}"?': '"{{name}}" panosu silinsin mi?',
+    'Name, npub, list address, or relay URL': 'Ad, npub, liste adresi veya relay URL’si',
+    Lists: 'Listeler',
+    'Show posts': 'Gönderileri göster',
+    'See their Following feed': 'Takip ettiklerinin akışını gör',
+    'Nothing found': 'Hiçbir şey bulunamadı',
+    'List not found': 'Liste bulunamadı',
+    'This list has no public members': 'Bu listede herkese açık üye yok',
+    "Couldn't load this. Check your connection and try again.":
+      'Yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble güncellendi. Devam etmek için açık olan tüm Jumble sekmelerini yenileyin.'
   }
 }

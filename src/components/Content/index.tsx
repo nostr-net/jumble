@@ -269,7 +269,7 @@ export default function Content({
           src={node.data}
           pubkey={mediaInfo?.pubkey ?? event?.pubkey}
           mustLoad={effectiveMustLoad}
-          dim={mediaInfo?.dim}
+          imeta={mediaInfo}
         />
       )
     }

@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useDeepBrowsing } from '@/providers/DeepBrowsingProvider'
@@ -21,6 +22,10 @@ export default function ScrollToTopButton({
 
   const handleScrollToTop = () => {
     if (!scrollAreaRef) {
+      if (getScrollBehavior('smooth') === 'instant') {
+        window.scrollTo(0, 0)
+        return
+      }
       // scroll to top with custom animation
       const startPosition = window.pageYOffset || document.documentElement.scrollTop
       const duration = 500
@@ -46,7 +51,7 @@ export default function ScrollToTopButton({
       requestAnimationFrame(scroll)
       return
     }
-    scrollAreaRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    scrollAreaRef.current?.scrollTo({ top: 0, behavior: getScrollBehavior('smooth') })
   }
 
   return (

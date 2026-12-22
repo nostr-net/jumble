@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
 import ScrollToTopButton from '@/components/ScrollToTopButton'
 import { Titlebar } from '@/components/Titlebar'
@@ -24,7 +25,7 @@ const DeckColumnLayout = forwardRef<
     ref,
     () => ({
       scrollToTop: (behavior: ScrollBehavior = 'smooth') => {
-        scrollAreaRef.current?.scrollTo({ top: 0, behavior })
+        scrollAreaRef.current?.scrollTo({ top: 0, behavior: getScrollBehavior(behavior) })
       }
     }),
     []

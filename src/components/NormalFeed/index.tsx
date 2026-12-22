@@ -1,9 +1,9 @@
+import { getScrollBehavior } from '@/lib/motion'
 import FeedTabsCustomizeDialog from '@/components/FeedTabsCustomizeDialog'
 import NoteList, { TNoteListRef } from '@/components/NoteList'
 import Tabs from '@/components/Tabs'
 import TrustScoreFilter from '@/components/TrustScoreFilter'
 import UserAggregationList, { TUserAggregationListRef } from '@/components/UserAggregationList'
-import { SPECIAL_FEED_ID } from '@/constants'
 import { prefersTouchInteraction } from '@/lib/device'
 import { useKindFilter } from '@/providers/KindFilterProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
@@ -59,10 +59,11 @@ export default function NormalFeed({
   const subRequestsHaveKinds = useMemo(() => {
     return subRequests.some((req) => !!req.filter.kinds?.length)
   }, [subRequests])
+  const subRequestsKey = useMemo(() => JSON.stringify(subRequests), [subRequests])
   const [trustFilterOpen, setTrustFilterOpen] = useState(false)
   const [customizeOpen, setCustomizeOpen] = useState(false)
-  const showTrustScoreFilter =
-    feedId !== SPECIAL_FEED_ID.FOLLOWING && feedId !== SPECIAL_FEED_ID.PINNED
+  // People the user picked are shown whatever their score.
+  const showTrustScoreFilter = !isPubkeyFeed
   const trustScoreThreshold = useMemo(() => {
     return showTrustScoreFilter ? getMinTrustScore(feedId) : undefined
   }, [feedId, showTrustScoreFilter, getMinTrustScore])
@@ -78,7 +79,7 @@ export default function NormalFeed({
 
   const handleListModeChange = (mode: string) => {
     setSelectedTabId(mode)
-    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    topRef.current?.scrollIntoView({ behavior: getScrollBehavior('smooth'), block: 'start' })
   }
 
   const handleShowKindsChange = (newShowKinds: number[]) => {
@@ -102,10 +103,6 @@ export default function NormalFeed({
             {!prefersTouch && (
               <RefreshButton
                 onClick={() => {
-                  if (onRefresh) {
-                    onRefresh()
-                    return
-                  }
                   if (is24hMode) {
                     userAggregationListRef.current?.refresh()
                   } else {
@@ -132,7 +129,10 @@ export default function NormalFeed({
       {selectedTab ? (
         is24hMode ? (
           <UserAggregationList
+            // Pages still loading for the previous people must not end up in this feed.
+            key={subRequestsKey}
             ref={userAggregationListRef}
+            onRefresh={onRefresh}
             showKinds={effectiveShowKinds}
             subRequests={subRequests}
             areAlgoRelays={areAlgoRelays}
@@ -143,6 +143,7 @@ export default function NormalFeed({
         ) : (
           <NoteList
             ref={noteListRef}
+            onRefresh={onRefresh}
             showKinds={effectiveShowKinds}
             subRequests={subRequests}
             hideReplies={hideReplies}

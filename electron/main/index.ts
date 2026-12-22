@@ -1,5 +1,3 @@
-import 'websocket-polyfill'
-
 import { app, BrowserWindow, nativeTheme, net, protocol, session, shell } from 'electron'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'

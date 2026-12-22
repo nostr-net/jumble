@@ -419,6 +419,7 @@ export default {
     Never: 'Soha',
     'Click to load image': 'Kattintson a kép betöltéséhez',
     'Click to load media': 'Kattintson a média betöltéséhez',
+    'Play video': 'Videó lejátszása',
     'Click to load YouTube video': 'Kattintson a YouTube-videó betöltéséhez',
     '{{count}} reviews': '{{count}} értékelés',
     'Write a review': 'Értékelés írása',
@@ -1363,6 +1364,17 @@ export default {
     Decks: 'Deckek',
     'New deck': 'Új deck',
     'Enter deck name': 'Adja meg a deck nevét',
-    'Delete deck "{{name}}"?': 'Törli a(z) "{{name}}" decket?'
+    'Delete deck "{{name}}"?': 'Törli a(z) "{{name}}" decket?',
+    'Name, npub, list address, or relay URL': 'Név, npub, listacím vagy átjátszó URL',
+    Lists: 'Listák',
+    'Show posts': 'Bejegyzések megjelenítése',
+    'See their Following feed': 'Követettjei hírfolyamának megtekintése',
+    'Nothing found': 'Nincs találat',
+    'List not found': 'A lista nem található',
+    'This list has no public members': 'Ennek a listának nincsenek nyilvános tagjai',
+    "Couldn't load this. Check your connection and try again.":
+      'Nem sikerült betölteni. Ellenőrizze a kapcsolatot, és próbálja újra.',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'A Jumble frissült. A folytatáshoz töltse újra az összes megnyitott Jumble lapot.'
   }
 }

@@ -56,7 +56,7 @@ function setup() {
       manager.subscribe(id, relayUrl, filters, groupId),
     closeSub: async (id: string) => manager.closeSub(id),
     drainSub: async (id: string) => manager.drainSub(id),
-    auth: async (relayUrl: string) => manager.auth(relayUrl),
+    auth: async (relayUrl: string, operationId: string) => manager.auth(relayUrl, operationId),
     publish: async (relayUrl: string, evt: NEvent, timeout: number, id?: string) => {
       try {
         await manager.publish(relayUrl, evt, timeout, id)
@@ -69,7 +69,7 @@ function setup() {
     }
   } as unknown as TElectronRelayBridge
   mocks.getBridge.mockReturnValue({ relay: relayBridge } as TElectronBridge)
-  return { manager, pool: new ElectronPool(() => undefined) }
+  return { manager, pool: new ElectronPool() }
 }
 
 beforeEach(() => {

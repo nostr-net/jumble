@@ -90,6 +90,8 @@ export type TSubBatchItem =
 
 export type TAuthRequestPayload = {
   requestId: string
+  /** The `auth` call this signature is for. */
+  operationId: string
   url: string
   authEvent: EventTemplate
 }
@@ -115,7 +117,7 @@ export type TElectronRelayBridge = {
   subscribe: (subId: string, url: string, filters: Filter[], groupId?: string) => Promise<void>
   closeSub: (subId: string) => Promise<void>
   drainSub: (subId: string) => Promise<void>
-  auth: (url: string) => Promise<void>
+  auth: (url: string, operationId: string) => Promise<void>
   close: (urls?: string[]) => Promise<void>
   setAllowInsecure: (allow: boolean) => Promise<void>
   setTrustedInsecureRelayUrls: (urls: string[]) => Promise<void>

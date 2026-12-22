@@ -1,4 +1,5 @@
 import { IS_COMMUNITY_MODE, COMMUNITY_RELAY_SETS, COMMUNITY_RELAYS } from '@/constants'
+import { getFollowPackInfoFromEvent } from '@/lib/event-metadata'
 import { toRelaySettings } from '@/lib/link'
 import { simplifyUrl } from '@/lib/url'
 import { cn } from '@/lib/utils'
@@ -7,15 +8,18 @@ import { useFavoriteRelays } from '@/providers/FavoriteRelaysProvider'
 import { useFeed } from '@/providers/FeedProvider'
 import { useNostr } from '@/providers/NostrProvider'
 import { usePinnedUsers } from '@/providers/PinnedUsersProvider'
+import client from '@/services/client.service'
 import storage from '@/services/local-storage.service'
-import { Hash, Plus, Settings2, Star, UsersRound, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Hash, List, Plus, Settings2, Star, UsersRound, X } from 'lucide-react'
+import { nip19 } from 'nostr-tools'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import ClickableCard from '../ClickableCard'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import RelayIcon from '../RelayIcon'
 import RelaySetCard from '../RelaySetCard'
+import FeedSourcePicker from './FeedSourcePicker'
 
 export default function FeedSwitcher({ close }: { close?: () => void }) {
   const { t } = useTranslation()
@@ -78,6 +82,8 @@ export default function FeedSwitcher({ close }: { close?: () => void }) {
 
   return (
     <div className="space-y-4">
+      <FeedSourcePicker close={close} />
+
       {/* Personal Feeds Section */}
       <div className="space-y-2">
         <SectionHeader title={t('Personal Feeds')} />
@@ -198,7 +204,7 @@ export default function FeedSwitcher({ close }: { close?: () => void }) {
             action={
               <SecondaryPageLink
                 to={toRelaySettings()}
-                className="flex items-center gap-1 text-xs font-medium text-primary transition-colors hover:text-primary-hover"
+                className="text-primary hover:text-primary-hover flex items-center gap-1 text-xs font-medium transition-colors"
                 onClick={() => close?.()}
               >
                 <Settings2 className="size-3" />
@@ -237,6 +243,74 @@ export default function FeedSwitcher({ close }: { close?: () => void }) {
           </div>
         </div>
       )}
+
+      {/* Last, because it appears once the relays have answered */}
+      {pubkey && <PeopleListsSection key={pubkey} pubkey={pubkey} close={close} />}
+    </div>
+  )
+}
+
+type TPeopleListItem = { id: string; title: string; count: number }
+
+function PeopleListsSection({ pubkey, close }: { pubkey: string; close?: () => void }) {
+  const { t } = useTranslation()
+  const { feedInfo, switchFeed } = useFeed()
+  const [lists, setLists] = useState<TPeopleListItem[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    client
+      .fetchPeopleLists(pubkey)
+      .then((events) => {
+        if (cancelled) return
+        const items = events.map((event): TPeopleListItem => {
+          const { title, pubkeys } = getFollowPackInfoFromEvent(event)
+          const identifier = event.tags.find(([name]) => name === 'd')?.[1] ?? ''
+          return {
+            id: nip19.naddrEncode({ kind: event.kind, pubkey, identifier }),
+            title,
+            count: pubkeys.length
+          }
+        })
+        setLists(
+          items.filter(({ count }) => count > 0).sort((a, b) => a.title.localeCompare(b.title))
+        )
+      })
+      .catch((error) => console.error('Failed to fetch lists:', error))
+    return () => {
+      cancelled = true
+    }
+  }, [pubkey])
+
+  if (!lists.length) return null
+
+  return (
+    <div className="space-y-2">
+      <SectionHeader title={t('Lists')} />
+      <div className="space-y-1.5">
+        {lists.map(({ id, title, count }) => (
+          <FeedSwitcherItem
+            key={id}
+            isActive={feedInfo?.feedType === 'list' && feedInfo.id === id}
+            onClick={() => {
+              switchFeed('list', { listId: id, name: title })
+              close?.()
+            }}
+          >
+            <div className="flex w-full items-center gap-3">
+              <div className="flex size-6 shrink-0 items-center justify-center">
+                <List className="size-5" />
+              </div>
+              <div className="w-0 flex-1 truncate" dir="auto">
+                {title}
+              </div>
+              <div className="text-muted-foreground shrink-0 text-xs">
+                {t('n users', { count })}
+              </div>
+            </div>
+          </FeedSwitcherItem>
+        ))}
+      </div>
     </div>
   )
 }
@@ -244,7 +318,7 @@ export default function FeedSwitcher({ close }: { close?: () => void }) {
 function SectionHeader({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between px-1 py-1">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
         {title}
       </h3>
       {action}
@@ -280,7 +354,24 @@ function FeedSwitcherItem({
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex-1 font-medium">{children}</div>
+        <div
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          aria-disabled={disabled}
+          aria-pressed={isActive}
+          className="focus-visible:ring-ring min-w-0 flex-1 rounded-sm font-medium outline-hidden focus-visible:ring-2"
+          // The card ignores clicks on controls inside it, so this one handles its own.
+          onClick={() => {
+            if (!disabled) onClick()
+          }}
+          onKeyDown={(event) => {
+            if (disabled || (event.key !== 'Enter' && event.key !== ' ')) return
+            event.preventDefault()
+            onClick()
+          }}
+        >
+          {children}
+        </div>
         {controls}
       </div>
     </ClickableCard>

@@ -1,7 +1,7 @@
 import mediaUpload from '@/services/media-upload.service'
 import { Extension } from '@tiptap/core'
 import { EditorView } from '@tiptap/pm/view'
-import { Plugin, TextSelection } from 'prosemirror-state'
+import { Plugin, TextSelection } from '@tiptap/pm/state'
 
 // Only show the drop overlay / intercept the drop when the drag carries OS
 // files. Internal text drags (e.g. reordering selected text) must fall through

@@ -1,13 +1,14 @@
 import { createProfileDraftEvent } from '@/lib/draft-event'
 import { formatError } from '@/lib/error'
+import { runAfterFirstPaint } from '@/lib/idle'
 import { isEmail } from '@/lib/utils'
+import { whenWalletSupported } from '@/lib/wallet-support'
 import { PublishAttempt } from '@/lib/publish-attempt'
 import { useNostr } from '@/providers/NostrProvider'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import lightningService from '@/services/lightning.service'
 import storage from '@/services/local-storage.service'
-import { onConnected, onDisconnected } from '@getalby/bitcoin-connect-react'
 import { GetInfoResponse, WebLNProvider } from '@webbtc/webln-types'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
@@ -47,23 +48,34 @@ export function ZapProvider({ children }: { children: React.ReactNode }) {
   const [walletInfo, setWalletInfo] = useState<GetInfoResponse | null>(null)
 
   useEffect(() => {
-    const unSubOnConnected = onConnected((provider) => {
-      setIsWalletConnected(true)
-      setWalletInfo(null)
-      setProvider(provider)
-      lightningService.provider = provider
-      provider.getInfo().then(setWalletInfo)
+    let unsubscribe: (() => void)[] = []
+    const stopWaiting = whenWalletSupported(({ onConnected, onDisconnected }) => {
+      unsubscribe = [
+        onConnected((provider) => {
+          setIsWalletConnected(true)
+          setWalletInfo(null)
+          setProvider(provider)
+          lightningService.provider = provider
+          provider.getInfo().then(setWalletInfo)
+        }),
+        onDisconnected(() => {
+          setPending(undefined)
+          setIsWalletConnected(false)
+          setProvider(null)
+          lightningService.provider = null
+        })
+      ]
     })
-    const unSubOnDisconnected = onDisconnected(() => {
-      setPending(undefined)
-      setIsWalletConnected(false)
-      setProvider(null)
-      lightningService.provider = null
+    // Loading it also restores a wallet connected in an earlier session.
+    runAfterFirstPaint(() => {
+      import('@/lib/bitcoin-connect').catch((error) => {
+        console.error('Failed to load wallet support:', error)
+      })
     })
 
     return () => {
-      unSubOnConnected()
-      unSubOnDisconnected()
+      stopWaiting()
+      unsubscribe.forEach((stop) => stop())
     }
   }, [])
 

@@ -29,7 +29,25 @@ describe('normalizeDeckState', () => {
     expect(result.activeDeckId).toBe('a')
   })
 
+  it('keeps the usable people of a column', () => {
+    const pubkey = 'a'.repeat(64)
+    const result = normalizeDeckState({
+      activeDeckId: 'a',
+      decks: [
+        {
+          id: 'a',
+          name: '',
+          columns: [column('1', { feedType: 'people', pubkeys: [pubkey, 42, 'x', pubkey] })]
+        }
+      ]
+    })
+    expect(result?.decks[0].columns[0].feedInfo).toEqual({ feedType: 'people', pubkeys: [pubkey] })
+  })
+
   it.each([
+    { feedType: 'people' },
+    { feedType: 'people', pubkeys: ['x'] },
+    { feedType: 'list', id: 'naddr1broken' },
     { feedType: 'hashtag', hashtag: 42 },
     { feedType: 'hashtag' },
     { feedType: 'relays' },

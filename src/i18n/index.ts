@@ -1,58 +1,51 @@
 import dayjs from 'dayjs'
-import i18n, { Resource } from 'i18next'
-import LanguageDetector from 'i18next-browser-languagedetector'
+import i18n, { BackendModule, LanguageDetectorModule } from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import ar from './locales/ar'
-import de from './locales/de'
 import en from './locales/en'
-import es from './locales/es'
-import fa from './locales/fa'
-import fr from './locales/fr'
-import hi from './locales/hi'
-import hu from './locales/hu'
-import it from './locales/it'
-import ja from './locales/ja'
-import ko from './locales/ko'
-import pl from './locales/pl'
-import pt_BR from './locales/pt-BR'
-import pt_PT from './locales/pt-PT'
-import ru from './locales/ru'
-import th from './locales/th'
-import tr from './locales/tr'
-import zh from './locales/zh'
-import zh_TW from './locales/zh-TW'
 
+// English is the fallback and always bundled; other languages load when used.
 const languages = {
-  ar: { resource: ar, name: 'العربية' },
-  de: { resource: de, name: 'Deutsch' },
-  en: { resource: en, name: 'English' },
-  es: { resource: es, name: 'Español' },
-  fa: { resource: fa, name: 'فارسی' },
-  fr: { resource: fr, name: 'Français' },
-  hi: { resource: hi, name: 'हिन्दी' },
-  hu: { resource: hu, name: 'Magyar' },
-  it: { resource: it, name: 'Italiano' },
-  ja: { resource: ja, name: '日本語' },
-  ko: { resource: ko, name: '한국어' },
-  pl: { resource: pl, name: 'Polski' },
-  'pt-BR': { resource: pt_BR, name: 'Português (Brasil)' },
-  'pt-PT': { resource: pt_PT, name: 'Português (Portugal)' },
-  ru: { resource: ru, name: 'Русский' },
-  th: { resource: th, name: 'ไทย' },
-  tr: { resource: tr, name: 'Türkçe' },
-  zh: { resource: zh, name: '简体中文' },
-  'zh-TW': { resource: zh_TW, name: '繁體中文' }
+  ar: { load: () => import('./locales/ar'), name: 'العربية' },
+  de: { load: () => import('./locales/de'), name: 'Deutsch' },
+  en: { load: async () => ({ default: en }), name: 'English' },
+  es: { load: () => import('./locales/es'), name: 'Español' },
+  fa: { load: () => import('./locales/fa'), name: 'فارسی' },
+  fr: { load: () => import('./locales/fr'), name: 'Français' },
+  hi: { load: () => import('./locales/hi'), name: 'हिन्दी' },
+  hu: { load: () => import('./locales/hu'), name: 'Magyar' },
+  it: { load: () => import('./locales/it'), name: 'Italiano' },
+  ja: { load: () => import('./locales/ja'), name: '日本語' },
+  ko: { load: () => import('./locales/ko'), name: '한국어' },
+  pl: { load: () => import('./locales/pl'), name: 'Polski' },
+  'pt-BR': { load: () => import('./locales/pt-BR'), name: 'Português (Brasil)' },
+  'pt-PT': { load: () => import('./locales/pt-PT'), name: 'Português (Portugal)' },
+  ru: { load: () => import('./locales/ru'), name: 'Русский' },
+  th: { load: () => import('./locales/th'), name: 'ไทย' },
+  tr: { load: () => import('./locales/tr'), name: 'Türkçe' },
+  zh: { load: () => import('./locales/zh'), name: '简体中文' },
+  'zh-TW': { load: () => import('./locales/zh-TW'), name: '繁體中文' }
 } as const
 
 export type TLanguage = keyof typeof languages
-export const LocalizedLanguageNames: { [key in TLanguage]?: string } = {}
-const resources: { [key in TLanguage]?: Resource } = {}
-const supportedLanguages: TLanguage[] = []
-for (const [key, value] of Object.entries(languages)) {
-  const lang = key as TLanguage
-  LocalizedLanguageNames[lang] = value.name
-  resources[lang] = value.resource
-  supportedLanguages.push(lang)
+const supportedLanguages = Object.keys(languages) as TLanguage[]
+export const LocalizedLanguageNames: { [key in TLanguage]?: string } = Object.fromEntries(
+  supportedLanguages.map((lang) => [lang, languages[lang].name])
+)
+
+const localeBackend: BackendModule = {
+  type: 'backend',
+  init: () => {},
+  read: (lang, _namespace, callback) => {
+    const language = languages[lang as TLanguage]
+    if (!language) {
+      callback(new Error(`Unsupported language: ${lang}`), false)
+      return
+    }
+    language.load().then(
+      ({ default: locale }) => callback(null, locale.translation),
+      (error) => callback(error, false)
+    )
+  }
 }
 
 const RTL_LANGUAGES: readonly TLanguage[] = ['ar', 'fa']
@@ -70,24 +63,57 @@ function applyDocumentDirection(lang: string | undefined) {
   if (lang) root.lang = lang
 }
 
+const LANGUAGE_STORAGE_KEY = 'i18nextLng'
+
+function readStoredLanguage() {
+  try {
+    return window.localStorage.getItem(LANGUAGE_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function toSupportedLanguage(lng: string): TLanguage {
+  if (lng.startsWith('zh')) {
+    return ['zh', 'zh-CN', 'zh-SG'].includes(lng) ? 'zh' : 'zh-TW'
+  }
+  return supportedLanguages.find((supported) => lng.startsWith(supported)) ?? 'en'
+}
+
+/** An explicit `?lng=`, then the language used last, then the browser's. */
+const languageDetector: LanguageDetectorModule = {
+  type: 'languageDetector',
+  detect: () => {
+    if (typeof window === 'undefined') return 'en'
+    const lng =
+      new URLSearchParams(window.location.search).get('lng') ||
+      readStoredLanguage() ||
+      window.navigator.language
+    return toSupportedLanguage(lng || 'en')
+  },
+  cacheUserLanguage: (lng) => {
+    try {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, lng)
+    } catch {
+      // Storage is full or blocked; the language still applies to this session.
+    }
+  }
+}
+
 export const i18nReady = i18n
-  .use(LanguageDetector)
+  .use(languageDetector)
+  .use(localeBackend)
   .use(initReactI18next)
   .init({
     fallbackLng: 'en',
-    resources,
+    resources: { en },
+    partialBundledLanguages: true,
+    // Otherwise pt-BR would also request a "pt" locale that doesn't exist.
+    load: 'currentOnly',
+    initAsync: false,
+    react: { useSuspense: false },
     interpolation: {
       escapeValue: false // react already safes from xss
-    },
-    detection: {
-      convertDetectedLanguage: (lng) => {
-        console.log('Detected language:', lng)
-        if (lng.startsWith('zh')) {
-          return ['zh', 'zh-CN', 'zh-SG'].includes(lng) ? 'zh' : 'zh-TW'
-        }
-        const supported = supportedLanguages.find((supported) => lng.startsWith(supported))
-        return supported || 'en'
-      }
     }
   })
   .then(() => applyDocumentDirection(i18n.resolvedLanguage ?? i18n.language))

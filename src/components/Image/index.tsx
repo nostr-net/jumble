@@ -2,10 +2,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useBlossomUrl } from '@/hooks/useBlossomUrl'
 import { getResizedImageUrl } from '@/lib/image-variant'
 import { cn } from '@/lib/utils'
+import mediaSize from '@/services/media-size.service'
 import { TImetaInfo } from '@/types'
 import { decode } from 'blurhash'
 import { ImageOff } from 'lucide-react'
-import { HTMLAttributes, useEffect, useMemo, useRef, useState } from 'react'
+import { HTMLAttributes, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { thumbHashToDataURL } from 'thumbhash'
 import { ImageSize, isSmallInlineImage, isValidImageSize, shouldFillImageRow } from './display-size'
 
@@ -38,8 +39,8 @@ export default function Image(props: ImageProps) {
 }
 
 function ImageContent({
-  image: { url, blurHash, thumbHash, pubkey, dim },
-  alt,
+  image: { url, blurHash, thumbHash, pubkey, dim, alt: imageAlt },
+  alt = imageAlt,
   className = '',
   classNames = {},
   hideIfError = false,
@@ -68,12 +69,28 @@ function ImageContent({
   const [isLoaded, setIsLoaded] = useState(false)
   const [displaySkeleton, setDisplaySkeleton] = useState(true)
   const [loadedSize, setLoadedSize] = useState<(ImageSize & { url: string }) | null>(null)
-  const size = isValidImageSize(dim) ? dim : loadedSize?.url === url ? loadedSize : undefined
+  const [rememberedSize] = useState(() => mediaSize.get(url))
+  const statedSize = isValidImageSize(dim) ? dim : undefined
+  const size = statedSize ?? (loadedSize?.url === url ? loadedSize : rememberedSize)
   const small = upscaleSmall && isSmallInlineImage(size)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [rowWidth, setRowWidth] = useState(0)
   const fillRow = fillNearRow && shouldFillImageRow(size, rowWidth)
-  const sizeDisplay = small || fillRow
+  // A variant is narrower than its original, so lay it out like the original instead
+  // of by its own width. One that was scaled down stands for an image that fills the row.
+  const fitVariant = upscaleSmall && useResizedUrl && !!size && !small && !fillRow
+  const variantMaxWidth = statedSize ? `${statedSize.width}px, ` : ''
+  const sizeDisplay = small || fillRow || fitVariant
+  const imgRef = useRef<HTMLImageElement>(null)
+
+  // A cached image is ready before the first paint; show it without the placeholder.
+  useLayoutEffect(() => {
+    const img = imgRef.current
+    if (!img?.complete || !img.naturalWidth) return
+    setLoadedSize({ url, width: img.naturalWidth, height: img.naturalHeight })
+    setIsLoaded(true)
+    setDisplaySkeleton(false)
+  }, [url])
 
   useEffect(() => {
     const parent = wrapperRef.current?.parentElement
@@ -89,7 +106,9 @@ function ImageContent({
 
   const handleLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
     const img = event.currentTarget
-    setLoadedSize({ url, width: img.naturalWidth, height: img.naturalHeight })
+    const naturalSize = { width: img.naturalWidth, height: img.naturalHeight }
+    setLoadedSize({ url, ...naturalSize })
+    if (!statedSize) mediaSize.remember(url, naturalSize)
     setIsLoaded(true)
     setTimeout(() => setDisplaySkeleton(false), 600)
     if (useResizedUrl) markVariantSuccess()
@@ -121,15 +140,15 @@ function ImageContent({
         sizeDisplay && size
           ? {
               ...props.style,
-              width: `min(${fillRow ? '' : '480px, '}100%, calc(var(--image-max-height) * ${size.width / size.height}))`
+              width: `min(${fillRow ? '' : fitVariant ? variantMaxWidth : '480px, '}100%, calc(var(--image-max-height) * ${size.width / size.height}))`
             }
           : props.style
       }
     >
       {/* Spacer: transparent image to maintain dimensions when image is loading */}
-      {isLoading && dim?.width && dim?.height && (
+      {isLoading && size && (
         <img
-          src={`data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${dim.width}' height='${dim.height}'%3E%3C/svg%3E`}
+          src={`data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${size.width}' height='${size.height}'%3E%3C/svg%3E`}
           className={cn(
             'pointer-events-none h-full w-full object-cover transition-opacity',
             className,
@@ -140,16 +159,9 @@ function ImageContent({
       )}
       {displaySkeleton && (
         <div className="absolute inset-0 z-10">
-          {thumbHash ? (
-            <ThumbHashPlaceholder
+          {thumbHash || blurHash ? (
+            <MediaPlaceholder
               thumbHash={thumbHash}
-              className={cn(
-                'h-full w-full transition-opacity',
-                isLoading ? 'opacity-100' : 'opacity-0'
-              )}
-            />
-          ) : blurHash ? (
-            <BlurHashCanvas
               blurHash={blurHash}
               className={cn(
                 'h-full w-full transition-opacity',
@@ -169,6 +181,7 @@ function ImageContent({
       )}
       {!hasError && (
         <img
+          ref={imgRef}
           src={displayUrl}
           alt={alt}
           decoding="async"
@@ -209,6 +222,21 @@ function ImageContent({
         ))}
     </div>
   )
+}
+
+/** Blurred stand-in for media that hasn't loaded; renders nothing without a hash. */
+export function MediaPlaceholder({
+  thumbHash,
+  blurHash,
+  className
+}: {
+  thumbHash?: Uint8Array
+  blurHash?: string
+  className?: string
+}) {
+  if (thumbHash) return <ThumbHashPlaceholder thumbHash={thumbHash} className={className} />
+  if (blurHash) return <BlurHashCanvas blurHash={blurHash} className={className} />
+  return null
 }
 
 const blurHashWidth = 32

@@ -411,6 +411,7 @@ export default {
     Never: 'Never',
     'Click to load image': 'Click to load image',
     'Click to load media': 'Click to load media',
+    'Play video': 'Play video',
     'Click to load YouTube video': 'Click to load YouTube video',
     'Click to load X post': 'Click to load X post',
     '{{count}} reviews': '{{count}} reviews',
@@ -1376,6 +1377,17 @@ export default {
     Decks: 'Decks',
     'New deck': 'New deck',
     'Enter deck name': 'Enter deck name',
-    'Delete deck "{{name}}"?': 'Delete deck "{{name}}"?'
+    'Delete deck "{{name}}"?': 'Delete deck "{{name}}"?',
+    'Name, npub, list address, or relay URL': 'Name, npub, list address, or relay URL',
+    Lists: 'Lists',
+    'Show posts': 'Show posts',
+    'See their Following feed': 'See their Following feed',
+    'Nothing found': 'Nothing found',
+    'List not found': 'List not found',
+    'This list has no public members': 'This list has no public members',
+    "Couldn't load this. Check your connection and try again.":
+      "Couldn't load this. Check your connection and try again.",
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble was updated. Reload all open Jumble tabs to continue.'
   }
 }

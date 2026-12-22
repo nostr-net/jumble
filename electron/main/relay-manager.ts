@@ -177,9 +177,11 @@ export class RelayManager {
     else this.answerDrain(subId)
   }
 
-  async auth(url: string) {
+  async auth(url: string, operationId: string) {
     const relay = this.pool.getRelay(url)
-    await relay.auth((authEvt: EventTemplate) => this.requestSignatureFromRenderer(url, authEvt))
+    await relay.auth((authEvt: EventTemplate) =>
+      this.requestSignatureFromRenderer(url, operationId, authEvt)
+    )
   }
 
   close(urls?: string[]) {
@@ -285,6 +287,7 @@ export class RelayManager {
 
   private requestSignatureFromRenderer(
     url: string,
+    operationId: string,
     authEvent: EventTemplate
   ): Promise<VerifiedEvent> {
     return new Promise((resolve, reject) => {
@@ -311,6 +314,7 @@ export class RelayManager {
       })
       this.sendToRenderer<TAuthRequestPayload>(IPC_CHANNELS.authRequest, {
         requestId,
+        operationId,
         url,
         authEvent
       })

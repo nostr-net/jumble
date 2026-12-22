@@ -1,4 +1,5 @@
 import { useImageSave } from '@/hooks/useImageSave'
+import { getContentResizeWidth } from '@/lib/image-variant'
 import { randomString } from '@/lib/random'
 import { cn } from '@/lib/utils'
 import { useContentPolicy } from '@/providers/ContentPolicyProvider'
@@ -6,7 +7,7 @@ import { useNotePreview } from '@/providers/NotePreviewProvider'
 import blossomService from '@/services/blossom.service'
 import modalManager from '@/services/modal-manager.service'
 import { TImetaInfo } from '@/types'
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { ReactNode, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { SlideImage } from 'yet-another-react-lightbox'
@@ -15,6 +16,43 @@ import Zoom from 'yet-another-react-lightbox/plugins/zoom'
 import Image from '../Image'
 import Lightbox from '../Lightbox'
 import ImageStrip from './ImageStrip'
+
+// The lightbox shows neighbouring slides while swiping.
+const PRELOADED_NEIGHBOURS = 2
+
+/** Finds a working URL for a full-size image by loading it. */
+function loadSlide({ url, pubkey, dim }: TImetaInfo): Promise<SlideImage> {
+  return new Promise((resolve) => {
+    const img = new window.Image()
+    let validUrl = url
+    img.onload = () => {
+      blossomService.markAsSuccess(url, validUrl)
+      resolve({
+        src: validUrl,
+        width: dim?.width ?? img.naturalWidth,
+        height: dim?.height ?? img.naturalHeight
+      })
+    }
+    img.onerror = () => {
+      blossomService.tryNextUrl(url).then((nextUrl) => {
+        resolve({ src: nextUrl ?? url, ...dim })
+      })
+    }
+    if (pubkey) {
+      blossomService
+        .getValidUrl(url, pubkey)
+        .then((u) => {
+          validUrl = u
+          img.src = validUrl
+        })
+        .catch(() => {
+          resolve({ src: url, ...dim })
+        })
+    } else {
+      img.src = url
+    }
+  })
+}
 
 export default function ImageGallery({
   className,
@@ -39,11 +77,18 @@ export default function ImageGallery({
   const [index, setIndex] = useState(-1)
   const [revealed, setRevealed] = useState(false)
   const shouldLoad = mustLoad || autoLoadMedia || revealed
-  const rootRef = useRef<HTMLDivElement>(null)
-  const [nearViewport, setNearViewport] = useState(false)
-  const shouldPreload = shouldLoad && (nearViewport || index >= 0)
-  const [slides, setSlides] = useState<SlideImage[]>(
-    images.map(({ url, dim }) => ({ src: url, ...dim }))
+  const isOpen = index >= 0
+  const [loadedSlides, setLoadedSlides] = useState<Record<string, SlideImage>>({})
+  const slides = useMemo<SlideImage[]>(
+    () =>
+      images.map(
+        ({ url, pubkey, dim }) =>
+          loadedSlides[url] ?? {
+            src: isOpen && pubkey ? blossomService.peekValidUrl(url, pubkey) : url,
+            ...dim
+          }
+      ),
+    [images, loadedSlides, isOpen]
   )
   const saveLightboxImage = useImageSave(slides[index]?.src, index >= 0)
   useEffect(() => {
@@ -56,78 +101,25 @@ export default function ImageGallery({
     }
   }, [index])
 
+  // The feed shows resized pictures; originals are only fetched once the lightbox opens.
   useEffect(() => {
-    if (!shouldLoad || nearViewport) return
-    const element = rootRef.current
-    if (!element) return
-    if (typeof IntersectionObserver === 'undefined') {
-      setNearViewport(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return
-        setNearViewport(true)
-        observer.disconnect()
-      },
-      // Lightbox slides are preloaded well before the gallery scrolls into view.
-      { rootMargin: '800px 0px' }
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [shouldLoad, nearViewport])
-
-  useEffect(() => {
-    if (!shouldPreload) return
+    if (index < 0) return
     let cancelled = false
-    const loadImages = async () => {
-      const slides = await Promise.all(
-        images.map(({ url, pubkey, dim }) => {
-          return new Promise<SlideImage>((resolve) => {
-            const img = new window.Image()
-            let validUrl = url
-            img.onload = () => {
-              blossomService.markAsSuccess(url, validUrl)
-              resolve({
-                src: validUrl,
-                width: dim?.width ?? img.naturalWidth,
-                height: dim?.height ?? img.naturalHeight
-              })
-            }
-            img.onerror = () => {
-              blossomService.tryNextUrl(url).then((nextUrl) => {
-                if (nextUrl) {
-                  validUrl = nextUrl
-                  resolve({ src: validUrl, ...dim })
-                } else {
-                  resolve({ src: url, ...dim })
-                }
-              })
-            }
-            if (pubkey) {
-              blossomService
-                .getValidUrl(url, pubkey)
-                .then((u) => {
-                  validUrl = u
-                  img.src = validUrl
-                })
-                .catch(() => {
-                  resolve({ src: url, ...dim })
-                })
-            } else {
-              img.src = url
-            }
-          })
+    images
+      .slice(Math.max(0, index - PRELOADED_NEIGHBOURS), index + PRELOADED_NEIGHBOURS + 1)
+      .filter(({ url }) => !loadedSlides[url])
+      .forEach((image) => {
+        loadSlide(image).then((slide) => {
+          if (cancelled) return
+          setLoadedSlides((previous) =>
+            previous[image.url] ? previous : { ...previous, [image.url]: slide }
+          )
         })
-      )
-      if (!cancelled) setSlides(slides)
-    }
-
-    loadImages()
+      })
     return () => {
       cancelled = true
     }
-  }, [images, shouldPreload])
+  }, [images, index])
 
   const handlePhotoClick = (event: React.MouseEvent, current: number) => {
     event.preventDefault()
@@ -159,11 +151,16 @@ export default function ImageGallery({
           wrapper: cn('w-fit max-w-full border', enableLightbox && 'cursor-zoom-in')
         }}
         image={displayImages[0]}
+        resizeWidth={getContentResizeWidth(displayImages[0].url)}
         upscaleSmall
         fillNearRow
         role={enableLightbox ? 'button' : undefined}
         tabIndex={enableLightbox ? 0 : undefined}
-        aria-label={enableLightbox ? t('Open image') : undefined}
+        aria-label={
+          enableLightbox
+            ? [t('Open image'), displayImages[0].alt].filter(Boolean).join(': ')
+            : undefined
+        }
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
@@ -183,7 +180,7 @@ export default function ImageGallery({
   }
 
   return (
-    <div ref={rootRef} className={cn('w-full', className)}>
+    <div className={cn('w-full', className)}>
       {imageContent}
       {index >= 0 &&
         createPortal(

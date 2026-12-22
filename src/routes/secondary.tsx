@@ -1,40 +1,45 @@
 import { supportsDirectMessages } from '@/lib/platform-capabilities'
-import AccountSettingsPage from '@/pages/secondary/AccountSettingsPage'
-import ArticleEditorPage from '@/pages/secondary/ArticleEditorPage'
-import AppearanceSettingsPage from '@/pages/secondary/AppearanceSettingsPage'
 import BookmarkPage from '@/pages/secondary/BookmarkPage'
 import DmConversationPage from '@/pages/secondary/DmConversationPage'
-import EmojiPackSettingsPage from '@/pages/secondary/EmojiPackSettingsPage'
-import EmojiSetEditorPage from '@/pages/secondary/EmojiSetEditorPage'
 import ExternalContentPage from '@/pages/secondary/ExternalContentPage'
 import FollowingListPage from '@/pages/secondary/FollowingListPage'
 import FollowPackPage from '@/pages/secondary/FollowPackPage'
-import GeneralSettingsPage from '@/pages/secondary/GeneralSettingsPage'
 import MuteListPage from '@/pages/secondary/MuteListPage'
 import NoteListPage from '@/pages/secondary/NoteListPage'
 import NotePage from '@/pages/secondary/NotePage'
-import NotificationSettingsPage from '@/pages/secondary/NotificationSettingsPage'
-import OthersRelaySettingsPage from '@/pages/secondary/OthersRelaySettingsPage'
-import PostSettingsPage from '@/pages/secondary/PostSettingsPage'
-import ProfileEditorPage from '@/pages/secondary/ProfileEditorPage'
 import ProfileListPage from '@/pages/secondary/ProfileListPage'
 import ProfilePage from '@/pages/secondary/ProfilePage'
 import RelayPage from '@/pages/secondary/RelayPage'
 import RelayActivityPage from '@/pages/secondary/RelayActivityPage'
-import RelayReviewsPage from '@/pages/secondary/RelayReviewsPage'
-import RelaySettingsPage from '@/pages/secondary/RelaySettingsPage'
-import RizfulPage from '@/pages/secondary/RizfulPage'
 import SearchPage from '@/pages/secondary/SearchPage'
-import SettingsPage from '@/pages/secondary/SettingsPage'
-import SlashCommandsPage from '@/pages/secondary/SlashCommandsPage'
-import StandaloneEmojiEditorPage from '@/pages/secondary/StandaloneEmojiEditorPage'
-import SystemSettingsPage from '@/pages/secondary/SystemSettingsPage'
-import TranslationPage from '@/pages/secondary/TranslationPage'
 import UserAggregationDetailPage from '@/pages/secondary/UserAggregationDetailPage'
-import WalletPage from '@/pages/secondary/WalletPage'
-import { match } from 'path-to-regexp'
+import { createRouteMatcher } from '@/lib/route-match'
 import { isValidElement } from 'react'
+import { lazyPage } from './lazy-page'
 
+const AccountSettingsPage = lazyPage(() => import('@/pages/secondary/AccountSettingsPage'))
+const ArticleEditorPage = lazyPage(() => import('@/pages/secondary/ArticleEditorPage'))
+const AppearanceSettingsPage = lazyPage(() => import('@/pages/secondary/AppearanceSettingsPage'))
+const EmojiPackSettingsPage = lazyPage(() => import('@/pages/secondary/EmojiPackSettingsPage'))
+const EmojiSetEditorPage = lazyPage(() => import('@/pages/secondary/EmojiSetEditorPage'))
+const GeneralSettingsPage = lazyPage(() => import('@/pages/secondary/GeneralSettingsPage'))
+const NotificationSettingsPage = lazyPage(
+  () => import('@/pages/secondary/NotificationSettingsPage')
+)
+const OthersRelaySettingsPage = lazyPage(() => import('@/pages/secondary/OthersRelaySettingsPage'))
+const PostSettingsPage = lazyPage(() => import('@/pages/secondary/PostSettingsPage'))
+const ProfileEditorPage = lazyPage(() => import('@/pages/secondary/ProfileEditorPage'))
+const RelayReviewsPage = lazyPage(() => import('@/pages/secondary/RelayReviewsPage'))
+const RelaySettingsPage = lazyPage(() => import('@/pages/secondary/RelaySettingsPage'))
+const RizfulPage = lazyPage(() => import('@/pages/secondary/RizfulPage'))
+const SettingsPage = lazyPage(() => import('@/pages/secondary/SettingsPage'))
+const SlashCommandsPage = lazyPage(() => import('@/pages/secondary/SlashCommandsPage'))
+const StandaloneEmojiEditorPage = lazyPage(
+  () => import('@/pages/secondary/StandaloneEmojiEditorPage')
+)
+const SystemSettingsPage = lazyPage(() => import('@/pages/secondary/SystemSettingsPage'))
+const TranslationPage = lazyPage(() => import('@/pages/secondary/TranslationPage'))
+const WalletPage = lazyPage(() => import('@/pages/secondary/WalletPage'))
 // Right column routes
 const SECONDARY_ROUTE_CONFIGS: {
   path: string
@@ -84,6 +89,6 @@ export const SECONDARY_ROUTES = SECONDARY_ROUTE_CONFIGS.filter(
 ).map(({ path, element, hideBottomBar }) => ({
   path,
   element: isValidElement(element) ? element : null,
-  matcher: match(path),
+  matcher: createRouteMatcher(path),
   hideBottomBar: hideBottomBar ?? false
 }))

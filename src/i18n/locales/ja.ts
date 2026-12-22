@@ -414,6 +414,7 @@ export default {
     Never: 'しない',
     'Click to load image': 'クリックして画像を読み込む',
     'Click to load media': 'クリックしてメディアを読み込む',
+    'Play video': '動画を再生',
     'Click to load YouTube video': 'クリックしてYouTubeビデオを読み込む',
     '{{count}} reviews': '{{count}}件のレビュー',
     'Write a review': 'レビューを書く',
@@ -1348,6 +1349,17 @@ export default {
     Decks: 'デッキ一覧',
     'New deck': '新しいデッキ',
     'Enter deck name': 'デッキ名を入力',
-    'Delete deck "{{name}}"?': 'デッキ「{{name}}」を削除しますか？'
+    'Delete deck "{{name}}"?': 'デッキ「{{name}}」を削除しますか？',
+    'Name, npub, list address, or relay URL': '名前、npub、リストのアドレス、またはリレイURL',
+    Lists: 'リスト',
+    'Show posts': '投稿を表示',
+    'See their Following feed': 'この人のフォロー中フィードを見る',
+    'Nothing found': '見つかりませんでした',
+    'List not found': 'リストが見つかりません',
+    'This list has no public members': 'このリストには公開メンバーがいません',
+    "Couldn't load this. Check your connection and try again.":
+      '読み込めませんでした。接続を確認して、もう一度お試しください。',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumbleが更新されました。続けるには、開いているJumbleのタブをすべて再読み込みしてください。'
   }
 }

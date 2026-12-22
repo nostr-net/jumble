@@ -27,6 +27,8 @@ export const createSharedConfig = (mode: string, base: string, native = false): 
 
   return {
     base,
+    // Workers load the signature verifier on demand, which needs module chunks.
+    worker: { format: 'es' },
     build: {
       // Publish mappings alongside bundles so DevTools can resolve source locations.
       sourcemap: true

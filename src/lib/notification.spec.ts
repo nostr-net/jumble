@@ -1,5 +1,5 @@
 import { ExtendedKind } from '@/constants'
-import { kinds, nip19, type NostrEvent } from 'nostr-tools'
+import { finalizeEvent, generateSecretKey, kinds, nip19, type NostrEvent } from 'nostr-tools'
 import { describe, expect, it, vi } from 'vitest'
 import { getNotificationFilterType, notificationFilter } from './notification'
 
@@ -142,14 +142,21 @@ describe('notificationFilter', () => {
       expect(fetchTarget).not.toHaveBeenCalled()
     })
 
-    it('checks the author of the event embedded in a repost', async () => {
-      const repost = createEvent({ kind: kinds.Repost, content: JSON.stringify(owner) })
-      const otherRepost = {
-        ...repost,
-        content: JSON.stringify({ ...owner, pubkey: 'b'.repeat(64) })
-      }
-      await expect(notificationFilter(repost, options)).resolves.toBe(true)
-      await expect(notificationFilter(otherRepost, options)).resolves.toBe(false)
+    it('checks the author and signature of the event embedded in a repost', async () => {
+      const note = () =>
+        finalizeEvent(
+          { kind: kinds.ShortTextNote, content: 'note', tags: [], created_at: 1 },
+          generateSecretKey()
+        )
+      const own = note()
+      const passes = (target: NostrEvent) =>
+        notificationFilter(createEvent({ kind: kinds.Repost, content: JSON.stringify(target) }), {
+          ...options,
+          pubkey: own.pubkey
+        })
+      await expect(passes(own)).resolves.toBe(true)
+      await expect(passes(note())).resolves.toBe(false)
+      await expect(passes({ ...own, content: 'never written' })).resolves.toBe(false)
     })
   })
 
@@ -203,7 +210,7 @@ describe('notificationFilter', () => {
 
   it('does not apply the target-kind check to other notification types', async () => {
     const event = createEvent({
-      kind: kinds.Repost,
+      kind: kinds.Highlights,
       tags: [
         ['p', currentPubkey],
         ['k', kinds.Metadata.toString()]
@@ -212,6 +219,20 @@ describe('notificationFilter', () => {
 
     await expect(filter(event)).resolves.toBe(true)
   })
+
+  it.each([kinds.Repost, kinds.GenericRepost])(
+    'only keeps a kind %i repost of a genuine note',
+    async (kind) => {
+      const note = finalizeEvent(
+        { kind: kinds.ShortTextNote, content: 'note', tags: [], created_at: 1 },
+        generateSecretKey()
+      )
+      const repost = (content: string) => filter(createEvent({ kind, content }))
+      await expect(repost(JSON.stringify(note))).resolves.toBe(true)
+      await expect(repost(JSON.stringify({ ...note, content: 'forged' }))).resolves.toBe(false)
+      await expect(repost('')).resolves.toBe(false)
+    }
+  )
 
   it('filters an invalid zap receipt', async () => {
     const event = createEvent({ kind: kinds.Zap })

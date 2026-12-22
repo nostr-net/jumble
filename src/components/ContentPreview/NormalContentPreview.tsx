@@ -19,6 +19,7 @@ export default function NormalContentPreview({
       content={translatedEvent?.content ?? event.content}
       className={className}
       emojiInfos={emojiInfos}
+      event={event}
     />
   )
 }

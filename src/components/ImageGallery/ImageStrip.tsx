@@ -1,3 +1,6 @@
+import { getContentResizeWidth } from '@/lib/image-variant'
+import { getScrollBehavior } from '@/lib/motion'
+import mediaSize from '@/services/media-size.service'
 import { TImetaInfo } from '@/types'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
@@ -33,6 +36,10 @@ export default function ImageStrip({
   const [canScrollNext, setCanScrollNext] = useState(false)
   const [currentImage, setCurrentImage] = useState(0)
   const [naturalSizes, setNaturalSizes] = useState<Record<string, ImageSize>>({})
+  // Sizes seen in an earlier view. Read once, so loading images can't shift the strip.
+  const [knownSizes] = useState(() =>
+    Object.fromEntries(images.map(({ url }) => [url, mediaSize.get(url)]))
+  )
   const updateNavigation = useCallback(() => {
     const viewport = viewportElement.current
     if (!viewport) return
@@ -122,7 +129,7 @@ export default function ImageStrip({
     setCurrentImage(index)
     viewport.scrollTo({
       left: position * (direction === 'rtl' ? -1 : 1),
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+      behavior: getScrollBehavior('smooth')
     })
   }
 
@@ -137,9 +144,10 @@ export default function ImageStrip({
     if (index >= 0) scrollToImage(index)
   }
 
-  const metadataRatios = images.map(({ dim }) =>
-    isValidImageSize(dim) ? dim.width / dim.height : undefined
-  )
+  const metadataRatios = images.map(({ dim, url }) => {
+    const size = isValidImageSize(dim) ? dim : knownSizes[url]
+    return size ? size.width / size.height : undefined
+  })
   const hasUnknownSizes = metadataRatios.includes(undefined)
   // Reserve room for a typical wide photo when its size is unknown. Decoding
   // can refine that photo's width without moving the content below the strip.
@@ -243,7 +251,9 @@ export default function ImageStrip({
                       ? 'var(--image-strip-bleed-start, var(--image-strip-bleed, 0px))'
                       : undefined
                 }}
-                aria-label={t(onPhotoClick ? 'Open image' : 'Pictures')}
+                aria-label={[t(onPhotoClick ? 'Open image' : 'Pictures'), image.alt]
+                  .filter(Boolean)
+                  .join(': ')}
                 aria-disabled={!onPhotoClick || undefined}
                 tabIndex={onPhotoClick ? 0 : -1}
                 onClick={(event) => {
@@ -256,6 +266,7 @@ export default function ImageStrip({
               >
                 <Image
                   image={image}
+                  resizeWidth={getContentResizeWidth(image.url)}
                   classNames={{
                     wrapper: `absolute inset-0 border ${onPhotoClick ? 'cursor-zoom-in' : 'cursor-grab active:cursor-grabbing'}`
                   }}

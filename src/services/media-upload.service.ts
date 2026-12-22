@@ -1,19 +1,19 @@
 import { RECOMMENDED_BLOSSOM_SERVERS } from '@/constants'
 import { BoundedMap } from '@/lib/bounded-map'
 import { createBlossomServerListDraftEvent } from '@/lib/draft-event'
-import { getMediaMeta } from '@/lib/media-meta'
+import { getMediaMeta, type TMediaMeta } from '@/lib/media-meta'
 import { stripImageMetadata } from '@/lib/strip-image-metadata'
 import { simplifyUrl } from '@/lib/url'
 import { TDraftEvent, TMediaUploadServiceConfig } from '@/types'
 import {
-  Actions,
-  BlobDescriptor,
   createUploadAuth,
   encodeAuthorizationHeader,
   getBlobSha256,
-  SignedEvent
-} from 'blossom-client-sdk'
-import { z } from 'zod'
+  mirrorBlob,
+  type TBlobDescriptor
+} from '@/lib/blossom'
+import { parseTagList } from '@/lib/tag-list'
+import type { VerifiedEvent } from 'nostr-tools'
 import client from './client.service'
 import storage from './local-storage.service'
 
@@ -69,6 +69,8 @@ class MediaUploadService {
     const safeFile = await stripImageMetadata(file)
 
     let result: { url: string; tags: string[][]; sha256?: string }
+    const videoMeta = safeFile.type.startsWith('video/') ? await getMediaMeta(safeFile) : undefined
+    const poster = videoMeta?.poster
     if (this.serviceConfig.type === 'nip96') {
       try {
         result = await this.uploadByNip96(this.serviceConfig.service, safeFile, options)
@@ -81,13 +83,19 @@ class MediaUploadService {
         ) {
           throw error
         }
-        result = await this.uploadByBlossom(safeFile, options, [fallbackServer])
+        result = await this.uploadByBlossom(safeFile, options, [fallbackServer], poster)
       }
     } else {
-      result = await this.uploadByBlossom(safeFile, options)
+      result = await this.uploadByBlossom(safeFile, options, undefined, poster)
     }
 
-    const tags = await this.completeImetaTags(result.url, result.tags, safeFile, result.sha256)
+    const tags = await this.completeImetaTags(
+      result.url,
+      result.tags,
+      safeFile,
+      result.sha256,
+      videoMeta
+    )
     this.imetaTagMap.set(result.url, ['imeta', ...tags.map(([n, v]) => `${n} ${v}`)])
     return { url: result.url, tags }
   }
@@ -102,7 +110,8 @@ class MediaUploadService {
     url: string,
     serverTags: string[][],
     file: File,
-    sha256?: string
+    sha256?: string,
+    knownMeta?: TMediaMeta
   ): Promise<string[][]> {
     const tags = serverTags.filter((tag) => tag.length >= 2)
     const has = (name: string) => tags.some(([n]) => n === name)
@@ -115,7 +124,7 @@ class MediaUploadService {
     }
 
     if (!has('dim') || !has('thumbhash')) {
-      const { dim, thumbHash } = await getMediaMeta(file)
+      const { dim, thumbHash } = knownMeta ?? (await getMediaMeta(file))
       if (dim && !has('dim')) tags.push(['dim', dim])
       if (thumbHash && !has('thumbhash')) tags.push(['thumbhash', thumbHash])
     }
@@ -123,7 +132,12 @@ class MediaUploadService {
     return tags
   }
 
-  private async uploadByBlossom(file: File, options?: UploadOptions, serverOverride?: string[]) {
+  private async uploadByBlossom(
+    file: File,
+    options?: UploadOptions,
+    serverOverride?: string[],
+    poster?: Blob
+  ) {
     const pubkey = client.pubkey
     const signer = async (draft: TDraftEvent) => {
       if (!client.signer) {
@@ -178,15 +192,19 @@ class MediaUploadService {
     // configured server succeeds.
     const uploadServers =
       fallbackServer && !servers.includes(fallbackServer) ? [...servers, fallbackServer] : servers
-    const auth = await createUploadAuth(signer, file, {
-      message: 'Uploading media file'
-    })
+    // One signature covers both files, so a video doesn't ask the signer twice.
+    const posterFile = poster && new File([poster], 'poster.jpg', { type: poster.type })
+    const auth = await createUploadAuth(
+      signer,
+      posterFile ? [file, posterFile] : [file],
+      'Uploading media file'
+    )
 
     // Try each server in preference order until one accepts the upload. A failed
     // preferred server should not prevent the remaining configured servers from
     // being used. Cancellation is different: it stops the whole upload rather
     // than moving on to another server.
-    let blob: BlobDescriptor | undefined
+    let blob: TBlobDescriptor | undefined
     let uploadedServer: string | undefined
     const failedServers = new Set<string>()
     let lastError: unknown
@@ -229,15 +247,32 @@ class MediaUploadService {
       (server) => server !== uploadedServer && !failedServers.has(server)
     )
     if (mirrorServers.length > 0) {
-      await Promise.allSettled(
-        mirrorServers.map((server) => Actions.mirrorBlob(server, blob, { auth }))
-      )
+      await Promise.allSettled(mirrorServers.map((server) => mirrorBlob(server, blob, auth)))
     }
 
     let tags: string[][] = []
-    const parseResult = z.array(z.array(z.string())).safeParse((blob as any).nip94 ?? [])
-    if (parseResult.success) {
-      tags = parseResult.data
+    try {
+      tags = parseTagList(blob.nip94 ?? [])
+    } catch {
+      // Optional metadata; missing fields are filled in locally.
+    }
+
+    if (posterFile && uploadedServer && !tags.some(([name]) => name === 'image')) {
+      try {
+        const { url } = await this.uploadBlobToBlossomServer(
+          uploadedServer,
+          posterFile,
+          auth,
+          options?.signal
+        )
+        tags = [...tags, ['image', url]]
+      } catch (error) {
+        if (options?.signal?.aborted) {
+          throw new Error(UPLOAD_ABORTED_ERROR_MSG, { cause: error })
+        }
+        // The video itself is uploaded; a missing poster must not fail the post.
+        console.warn('Failed to upload video poster:', error)
+      }
     }
 
     options?.onProgress?.(100)
@@ -258,9 +293,9 @@ class MediaUploadService {
   private async uploadBlobToBlossomServer(
     server: string,
     file: File,
-    auth: SignedEvent,
+    auth: VerifiedEvent,
     signal?: AbortSignal
-  ): Promise<BlobDescriptor> {
+  ): Promise<TBlobDescriptor> {
     const url = new URL('/upload', server)
     const sha256 = await getBlobSha256(file)
     let authHeader = encodeAuthorizationHeader(auth)
@@ -335,7 +370,7 @@ class MediaUploadService {
       throw this.buildBlossomUploadError(server, uploadRes.status, reason)
     }
 
-    return (await uploadRes.json()) as BlobDescriptor
+    return (await uploadRes.json()) as TBlobDescriptor
   }
 
   private buildBlossomUploadError(server: string, status: number, reason?: string | null) {
@@ -416,7 +451,7 @@ class MediaUploadService {
         if (xhr.status >= 200 && xhr.status < 300) {
           const data = xhr.response
           try {
-            const tags = z.array(z.array(z.string())).parse(data?.nip94_event?.tags ?? [])
+            const tags = parseTagList(data?.nip94_event?.tags ?? [])
             const url = tags.find(([tagName]: string[]) => tagName === 'url')?.[1]
             if (url) {
               resolve({ url, tags })

@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { Check, ChevronDown, ChevronRight, ChevronUp, Circle } from 'lucide-react'
 import * as React from 'react'
@@ -132,13 +133,13 @@ const DropdownMenuSubContent = React.forwardRef<
   }, [])
 
   const scrollUp = () => {
-    scrollAreaRef.current?.scroll({ top: 0, behavior: 'smooth' })
+    scrollAreaRef.current?.scroll({ top: 0, behavior: getScrollBehavior('smooth') })
   }
 
   const scrollDown = () => {
     scrollAreaRef.current?.scroll({
       top: scrollAreaRef.current.scrollHeight,
-      behavior: 'smooth'
+      behavior: getScrollBehavior('smooth')
     })
   }
 
@@ -218,13 +219,13 @@ const DropdownMenuContent = React.forwardRef<
   }, [])
 
   const scrollUp = () => {
-    scrollAreaRef.current?.scroll({ top: 0, behavior: 'smooth' })
+    scrollAreaRef.current?.scroll({ top: 0, behavior: getScrollBehavior('smooth') })
   }
 
   const scrollDown = () => {
     scrollAreaRef.current?.scroll({
       top: scrollAreaRef.current.scrollHeight,
-      behavior: 'smooth'
+      behavior: getScrollBehavior('smooth')
     })
   }
 

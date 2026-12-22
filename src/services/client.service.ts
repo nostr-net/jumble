@@ -8,6 +8,7 @@ import {
   isReplaceableEvent
 } from '@/lib/event'
 import { getProfileFromEvent, getRelayListFromEvent } from '@/lib/event-metadata'
+import { PEOPLE_LIST_KINDS } from '@/lib/feed-source'
 import { isElectron } from '@/lib/platform'
 import { formatPubkey, isValidPubkey, pubkeyToNpub, userIdToPubkey } from '@/lib/pubkey'
 import { filterOutBigRelays, getDefaultRelayUrls, getSearchRelayUrls } from '@/lib/relay'
@@ -16,7 +17,7 @@ import { createWorkerEventVerifier } from '@/lib/verify-worker-client'
 import { getPubkeysFromPTags, getServersFromServerTags, tagNameEquals } from '@/lib/tag'
 import { keepPageBoundary, mergeTimelines } from '@/lib/timeline'
 import { subscribeRelays } from '@/lib/relay-subscription'
-import { isLocalNetworkUrl, isWebsocketUrl, normalizeUrl } from '@/lib/url'
+import { isLocalNetworkUrl, isOnionUrl, isWebsocketUrl, normalizeUrl } from '@/lib/url'
 import { isSafari } from '@/lib/utils'
 import { ISigner, TProfile, TPublishOptions, TRelayList, TSubRequestFilter } from '@/types'
 import { IRelay, IRelayPool, TSubCloser } from '@/types/relay-pool'
@@ -32,7 +33,8 @@ import {
   matchFilters,
   Event as NEvent,
   nip19,
-  VerifiedEvent
+  VerifiedEvent,
+  verifyEvent
 } from 'nostr-tools'
 import indexedDb from './indexed-db.service'
 import storage from './local-storage.service'
@@ -197,9 +199,7 @@ class ClientService extends EventTarget {
   constructor() {
     super()
     if (isElectron()) {
-      this.pool = new ElectronPool(() =>
-        this.signer ? (evt) => this.signer!.signEvent(evt) : undefined
-      )
+      this.pool = new ElectronPool()
     } else {
       this.pool = new SmartPool({
         observe: relayObservations.record,
@@ -575,7 +575,8 @@ class ClientService extends EventTarget {
       onReadComplete,
       onclose,
       startLogin,
-      onAllClose
+      onAllClose,
+      authenticateAs
     }: {
       onevent?: (evt: NEvent) => void
       oneose?: (eosed: boolean, receivedAt?: number) => void
@@ -583,6 +584,11 @@ class ClientService extends EventTarget {
       onclose?: (url: string, reason: string) => void
       startLogin?: () => void
       onAllClose?: (reasons: string[]) => void
+      /**
+       * The only account whose identity may be revealed to relays that ask for it, or
+       * null for none. Defaults to whichever account is active.
+       */
+      authenticateAs?: string | null
     }
   ) {
     const relays = Array.from(new Set(urls))
@@ -609,11 +615,19 @@ class ClientService extends EventTarget {
       onAllClose,
       startLogin,
       getAuthenticator: () => {
-        if (!that.signer) return undefined
+        const isAllowed = () =>
+          !!that.signer && (authenticateAs === undefined || authenticateAs === that.pubkey)
+        if (!isAllowed()) return undefined
         return async (relay) => {
           await relay.auth(async (authEvt: EventTemplate) => {
+            // The account can change while the relay prepares its challenge.
+            if (!isAllowed()) throw new Error('account changed')
             const evt = await that.signer!.signEvent(authEvt)
             if (!evt) throw new Error('sign event failed')
+            // A signer extension can be on another account than this app.
+            if (!isAllowed() || (authenticateAs && evt.pubkey !== authenticateAs)) {
+              throw new Error('account changed')
+            }
             return evt as VerifiedEvent
           })
         }
@@ -1115,7 +1129,8 @@ class ClientService extends EventTarget {
     urls: string[],
     filter: Filter | Filter[],
     onevent?: (evt: NEvent) => void,
-    onReadComplete?: (url: string) => void
+    onReadComplete?: (url: string) => void,
+    authenticateAs?: string | null
   ) {
     return await new Promise<NEvent[]>((resolve) => {
       const events: NEvent[] = []
@@ -1125,6 +1140,7 @@ class ClientService extends EventTarget {
           events.push(evt)
         },
         onReadComplete,
+        authenticateAs,
         oneose: (eosed) => {
           if (eosed) {
             sub.close()
@@ -1358,10 +1374,14 @@ class ClientService extends EventTarget {
     return event
   }
 
-  private async fetchEventFromRelays(relayUrls: string[], filter: Filter) {
+  private async fetchEventFromRelays(
+    relayUrls: string[],
+    filter: Filter,
+    authenticateAs?: string | null
+  ) {
     if (!relayUrls.length) return
 
-    const events = await this.query(relayUrls, filter)
+    const events = await this.query(relayUrls, filter, undefined, undefined, authenticateAs)
     return events.sort((a, b) => b.created_at - a.created_at)[0]
   }
 
@@ -1376,6 +1396,87 @@ class ClientService extends EventTarget {
     }
 
     return ids.map((id) => eventsMap.get(id))
+  }
+
+  /** =========== Lists of people =========== */
+
+  /**
+   * Reports the version of a list known locally, then every newer one the relays have.
+   * Resolves once the relays have answered.
+   */
+  async fetchPeopleList(
+    { kind, pubkey, identifier, relays = [] }: nip19.AddressPointer,
+    onList: (event: NEvent) => void
+  ) {
+    const coordinate = getReplaceableCoordinate(kind, pubkey, identifier)
+    let latest: NEvent | undefined
+    const accept = (event: NEvent) => {
+      if (getReplaceableCoordinateFromEvent(event) !== coordinate) return
+      if (latest && compareEvents(event, latest) <= 0) return
+      latest = event
+      // Right away: another lookup can start before the slowest relay has answered.
+      this.addEventToCache(event)
+      onList(event)
+    }
+
+    // Either copy can be the newer one. Who is on the list decides whose posts are
+    // shown, so nothing unsigned may stand in for it.
+    const stored = await indexedDb
+      .getReplaceableEvent(pubkey, kind, identifier || undefined)
+      .catch(() => undefined)
+    const cached = [this.replaceableEventCacheMap.get(coordinate), stored]
+      .filter((event): event is NEvent => !!event && verifyEvent(event))
+      .sort(compareEvents)
+      .at(-1)
+    if (cached) accept(cached)
+
+    const relayList = await this.fetchRelayList(pubkey)
+    // Addresses come from other people. Never sign in to a relay because one of them
+    // names it; only your own lists may need that, and they aren't looked up by hint.
+    const isOwnList = pubkey === this.pubkey
+    const hints = isOwnList
+      ? []
+      : relays
+          .filter(
+            (url) =>
+              isWebsocketUrl(url) &&
+              this.isAllowedUserRelay(url, pubkey) &&
+              !(storage.getFilterOutOnionRelays() && isOnionUrl(url))
+          )
+          .slice(0, 3)
+    const filter: Filter = { authors: [pubkey], kinds: [kind], limit: 1 }
+    if (kind !== kinds.Contacts) filter['#d'] = [identifier]
+    await this.query(
+      Array.from(new Set([...hints, ...relayList.write.slice(0, 5), ...getDefaultRelayUrls()])),
+      filter,
+      accept,
+      undefined,
+      isOwnList ? pubkey : null
+    )
+
+    if (latest && latest !== cached && kind === kinds.Contacts) {
+      await indexedDb.putReplaceableEvent(latest)
+    }
+  }
+
+  /** The newest version of every curated list of people someone has published. */
+  async fetchPeopleLists(pubkey: string) {
+    const relayList = await this.fetchRelayList(pubkey)
+    const events = await this.query(
+      Array.from(new Set([...relayList.write.slice(0, 5), ...getDefaultRelayUrls()])),
+      { authors: [pubkey], kinds: PEOPLE_LIST_KINDS },
+      undefined,
+      undefined,
+      pubkey
+    )
+    const lists = new Map<string, NEvent>()
+    for (const event of events) {
+      const coordinate = getReplaceableCoordinateFromEvent(event)
+      const known = lists.get(coordinate)
+      if (!known || compareEvents(event, known) > 0) lists.set(coordinate, event)
+    }
+    for (const event of lists.values()) this.addEventToCache(event)
+    return Array.from(lists.values())
   }
 
   /** =========== Following favorite relays =========== */
@@ -1490,6 +1591,7 @@ class ClientService extends EventTarget {
   private async _fetchProfileEvent(id: string): Promise<NEvent | undefined> {
     let pubkey: string | undefined
     let relays: string[] = []
+    let isOwnRelayList = false
     if (/^[0-9a-f]{64}$/.test(id)) {
       pubkey = id
     } else {
@@ -1521,6 +1623,7 @@ class ClientService extends EventTarget {
       if (!relays.length) {
         const relayList = await this.fetchRelayList(pubkey)
         relays = filterOutBigRelays(relayList.write).slice(0, 5)
+        isOwnRelayList = pubkey === this.pubkey
       }
 
       // If the user has no relay list, try current relays
@@ -1528,11 +1631,23 @@ class ClientService extends EventTarget {
         relays = filterOutBigRelays(this.browsingRelays)
       }
 
-      profileEvent = await this.fetchEventFromRelays(relays, {
-        authors: [pubkey],
-        kinds: [kinds.Metadata],
-        limit: 1
-      })
+      // Showing a name must not sign the user in to relays that only this person, or
+      // whoever wrote the address, picked. Relays the user is browsing are fine.
+      const filter: Filter = { authors: [pubkey], kinds: [kinds.Metadata], limit: 1 }
+      const browsing = new Set(this.browsingRelays.map(normalizeUrl))
+      const isKnown = (url: string) => isOwnRelayList || browsing.has(normalizeUrl(url))
+      const found = await Promise.all([
+        this.fetchEventFromRelays(relays.filter(isKnown), filter),
+        this.fetchEventFromRelays(
+          relays.filter((url) => !isKnown(url)),
+          filter,
+          null
+        )
+      ])
+      profileEvent = found
+        .filter((event) => !!event)
+        .sort(compareEvents)
+        .at(-1)
 
       if (profileEvent) {
         indexedDb.putReplaceableEvent(profileEvent)

@@ -411,6 +411,7 @@ export default {
     Never: '안함',
     'Click to load image': '이미지 로드하려면 클릭',
     'Click to load media': '미디어 로드하려면 클릭',
+    'Play video': '동영상 재생',
     'Click to load YouTube video': 'YouTube 비디오 로드하려면 클릭',
     '{{count}} reviews': '{{count}}개 리뷰',
     'Write a review': '리뷰 작성',
@@ -1332,6 +1333,17 @@ export default {
     Decks: '덱 목록',
     'New deck': '새 덱',
     'Enter deck name': '덱 이름을 입력하세요',
-    'Delete deck "{{name}}"?': '덱 "{{name}}"을(를) 삭제할까요?'
+    'Delete deck "{{name}}"?': '덱 "{{name}}"을(를) 삭제할까요?',
+    'Name, npub, list address, or relay URL': '이름, npub, 리스트 주소 또는 릴레이 URL',
+    Lists: '리스트',
+    'Show posts': '게시물 보기',
+    'See their Following feed': '이 사용자의 팔로잉 피드 보기',
+    'Nothing found': '결과가 없습니다',
+    'List not found': '리스트를 찾을 수 없습니다',
+    'This list has no public members': '이 리스트에는 공개 멤버가 없습니다',
+    "Couldn't load this. Check your connection and try again.":
+      '불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble이 업데이트되었습니다. 계속하려면 열려 있는 모든 Jumble 탭을 새로고침하세요.'
   }
 }

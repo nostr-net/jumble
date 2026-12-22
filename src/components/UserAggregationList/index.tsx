@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { FormattedTimestamp } from '@/components/FormattedTimestamp'
 import FeedSummary from '@/components/FeedSummary'
 import { Button } from '@/components/ui/button'
@@ -59,6 +60,8 @@ const UserAggregationList = forwardRef<
     showRelayCloseReason?: boolean
     isPubkeyFeed?: boolean
     trustScoreThreshold?: number
+    /** Called when the user refreshes, by button or by pulling. */
+    onRefresh?: () => void
   }
 >(
   (
@@ -69,7 +72,8 @@ const UserAggregationList = forwardRef<
       areAlgoRelays = false,
       showRelayCloseReason = false,
       isPubkeyFeed = false,
-      trustScoreThreshold
+      trustScoreThreshold,
+      onRefresh
     },
     ref
   ) => {
@@ -111,18 +115,19 @@ const UserAggregationList = forwardRef<
 
     const scrollToTop = (behavior: ScrollBehavior = 'instant') => {
       setTimeout(() => {
-        topRef.current?.scrollIntoView({ behavior, block: 'start' })
+        topRef.current?.scrollIntoView({ behavior: getScrollBehavior(behavior), block: 'start' })
       }, 20)
     }
 
     const refresh = () => {
+      onRefresh?.()
       scrollToTop()
       setTimeout(() => {
         setRefreshCount((count) => count + 1)
       }, 500)
     }
 
-    useImperativeHandle(ref, () => ({ scrollToTop, refresh }), [])
+    useImperativeHandle(ref, () => ({ scrollToTop, refresh }), [onRefresh])
 
     useEffect(() => {
       return () => {
@@ -415,7 +420,10 @@ const UserAggregationList = forwardRef<
           scrollToTop('smooth')
           return
         }
-        nonPinnedTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        nonPinnedTopRef.current?.scrollIntoView({
+          behavior: getScrollBehavior('smooth'),
+          block: 'start'
+        })
       }, 0)
     }
 

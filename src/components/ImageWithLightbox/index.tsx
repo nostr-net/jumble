@@ -1,4 +1,5 @@
 import { useImageSave } from '@/hooks/useImageSave'
+import { getContentResizeWidth } from '@/lib/image-variant'
 import { randomString } from '@/lib/random'
 import { cn } from '@/lib/utils'
 import { useContentPolicy } from '@/providers/ContentPolicyProvider'
@@ -84,6 +85,7 @@ export default function ImageWithLightbox({
           skeleton: classNames.skeleton
         }}
         image={image}
+        resizeWidth={getContentResizeWidth(image.url)}
         upscaleSmall={upscaleSmall}
         onClick={linked ? undefined : handlePhotoClick}
         onImageLoad={setLightboxUrl}

@@ -12,7 +12,7 @@ import {
 import { LinkifyIt } from 'linkify-it'
 import { nip19 } from 'nostr-tools'
 import tlds from 'tlds'
-import { isImage, isMedia } from './url'
+import { isImage, isMedia, trimUnmatchedParenthesis } from './url'
 
 export type TEmbeddedNodeType =
   | 'text'
@@ -153,16 +153,7 @@ export const EmbeddedUrlParser: TContentParser = (content: string) => {
       })
     }
 
-    let url = match[0]
-    if (url.endsWith(')')) {
-      // Handle case where URL is wrapped in parentheses
-      const openParens = (url.match(/\(/g) || []).length
-      const closeParens = (url.match(/\)/g) || []).length
-      if (closeParens > openParens) {
-        // More closing parens than opening, likely the last char is not part of URL
-        url = url.slice(0, -1)
-      }
-    }
+    const url = trimUnmatchedParenthesis(match[0])
 
     let type: TEmbeddedNodeType = 'url'
     if (isImage(url)) {

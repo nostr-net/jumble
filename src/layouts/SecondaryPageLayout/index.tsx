@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
 import ScrollToTopButton from '@/components/ScrollToTopButton'
 import { ThreeSectionTitlebar, Titlebar } from '@/components/Titlebar'
@@ -62,10 +63,10 @@ const SecondaryPageLayout = forwardRef(
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
               if (!windowScroll && scrollAreaRef.current) {
-                scrollAreaRef.current.scrollTo({ top: 0, behavior })
+                scrollAreaRef.current.scrollTo({ top: 0, behavior: getScrollBehavior(behavior) })
                 return
               }
-              window.scrollTo({ top: 0, behavior })
+              window.scrollTo({ top: 0, behavior: getScrollBehavior(behavior) })
             })
           })
         }

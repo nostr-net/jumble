@@ -14,11 +14,25 @@ vi.mock('@/services/client.service', () => ({
   default: { getEventHint: () => 'wss://cached.example.com', fetchEvent: vi.fn() }
 }))
 vi.mock('@/services/custom-emoji.service', () => ({ default: {} }))
-vi.mock('@/services/media-upload.service', () => ({ default: {} }))
+const uploads = vi.hoisted(() => new Map<string, string[]>())
+vi.mock('@/services/media-upload.service', () => ({
+  default: { getImetaTagByUrl: (url: string) => uploads.get(url) }
+}))
 
 const pubkey = 'ab'.repeat(32)
 const eventId = 'cd'.repeat(32)
 const relay = 'wss://relay.example.com'
+
+it.each([
+  'https://media.example/clip.mp4',
+  'https://media.example/abcdef',
+  'https://media.example/pic.jpg'
+])('publishes what is known about an uploaded file: %s', async (url) => {
+  const imeta = ['imeta', `url ${url}`, 'image https://media.example/poster.jpg']
+  uploads.set(url, imeta)
+  const note = await createShortTextNoteDraftEvent(`Look: ${url}, and again (${url})`, [])
+  expect(note.tags.filter(([name]) => name === 'imeta')).toEqual([imeta])
+})
 
 describe('reply formats', () => {
   const parent = {

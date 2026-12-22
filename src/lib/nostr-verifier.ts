@@ -1,7 +1,6 @@
 import type { Event, Nostr, VerifiedEvent } from 'nostr-tools'
 import { verifyEvent as verifyEventPure } from 'nostr-tools/pure'
 import { setNostrWasm, verifyEvent as verifyEventWasm } from 'nostr-tools/wasm'
-import { initNostrWasm } from 'nostr-wasm'
 
 let initPromise: Promise<boolean> | undefined
 let wasmVerifier: Nostr['verifyEvent'] | undefined
@@ -12,7 +11,9 @@ let wasmVerifier: Nostr['verifyEvent'] | undefined
  */
 export function initializeNostrVerifier(): Promise<boolean> {
   if (!initPromise) {
-    initPromise = initNostrWasm()
+    // The binary is embedded in this package; don't hold up startup for it.
+    initPromise = import('nostr-wasm')
+      .then(({ initNostrWasm }) => initNostrWasm())
       .then((nostrWasm) => {
         setNostrWasm(nostrWasm)
         wasmVerifier = verifyEventWasm

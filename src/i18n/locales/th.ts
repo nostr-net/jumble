@@ -410,6 +410,7 @@ export default {
     Never: 'ไม่เลย',
     'Click to load image': 'คลิกเพื่อโหลดรูปภาพ',
     'Click to load media': 'คลิกเพื่อโหลดสื่อ',
+    'Play video': 'เล่นวิดีโอ',
     'Click to load YouTube video': 'คลิกเพื่อโหลดวิดีโอ YouTube',
     '{{count}} reviews': '{{count}} รีวิว',
     'Write a review': 'เขียนรีวิว',
@@ -1327,6 +1328,17 @@ export default {
     Decks: 'เด็คทั้งหมด',
     'New deck': 'เด็คใหม่',
     'Enter deck name': 'ป้อนชื่อเด็ค',
-    'Delete deck "{{name}}"?': 'ลบเด็ค "{{name}}" หรือไม่?'
+    'Delete deck "{{name}}"?': 'ลบเด็ค "{{name}}" หรือไม่?',
+    'Name, npub, list address, or relay URL': 'ชื่อ, npub, ที่อยู่รายการ หรือ URL ของรีเลย์',
+    Lists: 'รายการ',
+    'Show posts': 'แสดงโพสต์',
+    'See their Following feed': 'ดูฟีดที่ผู้ใช้นี้ติดตาม',
+    'Nothing found': 'ไม่พบผลลัพธ์',
+    'List not found': 'ไม่พบรายการ',
+    'This list has no public members': 'รายการนี้ไม่มีสมาชิกสาธารณะ',
+    "Couldn't load this. Check your connection and try again.":
+      'โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble ได้รับการอัปเดตแล้ว โหลดแท็บ Jumble ที่เปิดอยู่ทั้งหมดใหม่เพื่อดำเนินการต่อ'
   }
 }

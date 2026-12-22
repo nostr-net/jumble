@@ -126,12 +126,14 @@ export type TAccount = {
 
 export type TAccountPointer = Pick<TAccount, 'pubkey' | 'signerType'>
 
-export type TFeedType = 'following' | 'pinned' | 'relays' | 'relay' | 'hashtag'
+export type TFeedType = 'following' | 'pinned' | 'relays' | 'relay' | 'hashtag' | 'people' | 'list'
 export type TFeedInfo = {
   feedType: TFeedType
+  /** Relay URL, relay set id, or the naddr of a list of people. */
   id?: string
   name?: string
   hashtag?: string
+  pubkeys?: string[]
 } | null
 
 export type TLayoutMode = 'single' | 'double' | 'deck'
@@ -148,6 +150,10 @@ export type TImetaInfo = {
   thumbHash?: Uint8Array
   dim?: { width: number; height: number }
   pubkey?: string
+  alt?: string
+  mimeType?: string
+  /** Still image to show for a video before it plays. */
+  poster?: string
 }
 
 export type TPublishOptions = {
@@ -177,14 +183,7 @@ export type TFeedTabConfig = {
 
 export type TNotificationType = 'all' | 'mentions' | 'reactions' | 'zaps'
 export type TNotificationFilter =
-  | 'mentions'
-  | 'replies'
-  | 'likes'
-  | 'quotes'
-  | 'reposts'
-  | 'zaps'
-  | 'highlights'
-  | 'pollResponses'
+  'mentions' | 'replies' | 'likes' | 'quotes' | 'reposts' | 'zaps' | 'highlights' | 'pollResponses'
 
 export type TNotificationTabConfig = {
   id: string
@@ -247,14 +246,7 @@ export type TPollCreateData = {
 }
 
 export type TSearchType =
-  | 'profile'
-  | 'profiles'
-  | 'notes'
-  | 'note'
-  | 'hashtag'
-  | 'relay'
-  | 'externalContent'
-  | 'nak'
+  'profile' | 'profiles' | 'notes' | 'note' | 'hashtag' | 'relay' | 'externalContent' | 'nak'
 
 export type TSearchParams =
   | {

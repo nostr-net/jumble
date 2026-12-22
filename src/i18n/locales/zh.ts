@@ -405,6 +405,7 @@ export default {
     Never: '从不',
     'Click to load image': '点击加载图片',
     'Click to load media': '点击加载音视频',
+    'Play video': '播放视频',
     'Click to load YouTube video': '点击加载 YouTube 视频',
     '{{count}} reviews': '{{count}} 条评价',
     'Write a review': '写评价',
@@ -1338,6 +1339,16 @@ export default {
     Decks: '多栏布局',
     'New deck': '新建多栏布局',
     'Enter deck name': '输入多栏布局名称',
-    'Delete deck "{{name}}"?': '删除多栏布局“{{name}}”？'
+    'Delete deck "{{name}}"?': '删除多栏布局“{{name}}”？',
+    'Name, npub, list address, or relay URL': '名称、npub、列表地址或服务器 URL',
+    Lists: '列表',
+    'Show posts': '显示帖子',
+    'See their Following feed': '查看该用户的关注动态',
+    'Nothing found': '未找到任何内容',
+    'List not found': '未找到列表',
+    'This list has no public members': '此列表没有公开成员',
+    "Couldn't load this. Check your connection and try again.": '加载失败。请检查网络连接后重试。',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble 已更新。请重新加载所有打开的 Jumble 标签页以继续。'
   }
 }

@@ -405,6 +405,7 @@ export default {
     Never: '從不',
     'Click to load image': '點擊載入圖片',
     'Click to load media': '點擊載入音視訊',
+    'Play video': '播放影片',
     'Click to load YouTube video': '點擊載入 YouTube 影片',
     '{{count}} reviews': '{{count}} 條評價',
     'Write a review': '寫評價',
@@ -1338,6 +1339,16 @@ export default {
     Decks: '多欄佈局',
     'New deck': '新增多欄佈局',
     'Enter deck name': '輸入多欄佈局名稱',
-    'Delete deck "{{name}}"?': '刪除多欄佈局「{{name}}」？'
+    'Delete deck "{{name}}"?': '刪除多欄佈局「{{name}}」？',
+    'Name, npub, list address, or relay URL': '名稱、npub、列表地址或伺服器 URL',
+    Lists: '列表',
+    'Show posts': '顯示貼文',
+    'See their Following feed': '查看該使用者的關注動態',
+    'Nothing found': '找不到任何內容',
+    'List not found': '找不到列表',
+    'This list has no public members': '此列表沒有公開成員',
+    "Couldn't load this. Check your connection and try again.": '載入失敗。請檢查網路連線後重試。',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble 已更新。請重新載入所有開啟的 Jumble 分頁以繼續。'
   }
 }

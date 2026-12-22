@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { useSecondaryPage } from '@/PageManager'
 import { useFilteredAllReplies } from '@/hooks'
 import { getEventKey, getKeyFromTag, getParentTag } from '@/lib/event'
@@ -31,7 +32,7 @@ export default function SubReplies({
       const ref = replyRefs.current[key]
       if (ref) {
         found = true
-        ref.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        ref.scrollIntoView({ behavior: getScrollBehavior('smooth'), block: 'nearest' })
       }
     }
     if (!found) {

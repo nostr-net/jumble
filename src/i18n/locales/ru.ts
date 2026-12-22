@@ -418,6 +418,7 @@ export default {
     Never: 'Никогда',
     'Click to load image': 'Нажмите, чтобы загрузить изображение',
     'Click to load media': 'Нажмите, чтобы загрузить медиа',
+    'Play video': 'Воспроизвести видео',
     'Click to load YouTube video': 'Нажмите, чтобы загрузить видео YouTube',
     '{{count}} reviews': '{{count}} отзывов',
     'Write a review': 'Написать отзыв',
@@ -1358,6 +1359,17 @@ export default {
     Decks: 'Наборы колонок',
     'New deck': 'Новый набор колонок',
     'Enter deck name': 'Введите название набора колонок',
-    'Delete deck "{{name}}"?': 'Удалить набор колонок "{{name}}"?'
+    'Delete deck "{{name}}"?': 'Удалить набор колонок "{{name}}"?',
+    'Name, npub, list address, or relay URL': 'Имя, npub, адрес списка или URL ретранслятора',
+    Lists: 'Списки',
+    'Show posts': 'Показать посты',
+    'See their Following feed': 'Открыть ленту подписок этого пользователя',
+    'Nothing found': 'Ничего не найдено',
+    'List not found': 'Список не найден',
+    'This list has no public members': 'В этом списке нет публичных участников',
+    "Couldn't load this. Check your connection and try again.":
+      'Не удалось загрузить. Проверьте подключение и попробуйте ещё раз.',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble обновлён. Чтобы продолжить, перезагрузите все открытые вкладки Jumble.'
   }
 }

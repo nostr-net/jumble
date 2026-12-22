@@ -12,23 +12,35 @@ import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import { useNotePreview } from '@/providers/NotePreviewProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import mediaManager from '@/services/media-manager.service'
+import mediaSize from '@/services/media-size.service'
+import { TImetaInfo } from '@/types'
 import { SyntheticEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import ExternalLink from '../ExternalLink'
 import { getVideoDisplayStyle } from './display-size'
+import VideoCover from './VideoCover'
 
 const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+
+// WebKit shows no frame until playback unless it is asked for a specific time.
+const NEEDS_FRAME_HINT =
+  typeof HTMLVideoElement !== 'undefined' && 'webkitPresentationMode' in HTMLVideoElement.prototype
 
 export default function VideoPlayer({
   src,
   pubkey,
   className,
-  dim
+  dim,
+  imeta,
+  onAudioOnly
 }: {
   src: string
   pubkey?: string
   className?: string
   dim?: { width: number; height: number }
+  imeta?: TImetaInfo
+  /** The file turned out to have no picture. */
+  onAudioOnly?: () => void
 }) {
   const { t } = useTranslation()
   const { autoplay: autoplayPreference, videoLoop } = useContentPolicy()
@@ -39,6 +51,8 @@ export default function VideoPlayer({
   const [intrinsicDim, setIntrinsicDim] = useState<{ width: number; height: number } | null>(null)
   const [playbackRate, setPlaybackRate] = useState(1)
   const [isPlaying, setIsPlaying] = useState(false)
+  const [hasStarted, setHasStarted] = useState(false)
+  const [hasFrame, setHasFrame] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false)
   const hideControlsTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -139,6 +153,8 @@ export default function VideoPlayer({
   }
 
   const effectiveDim = intrinsicDim ?? dim
+  const poster = imeta?.poster
+  const useFrameHint = NEEDS_FRAME_HINT && !poster && !autoplay && !src.includes('#')
   const handleMediaInteraction = (event: SyntheticEvent<HTMLVideoElement>) => {
     blurFocusedTextInput()
     event.stopPropagation()
@@ -162,16 +178,19 @@ export default function VideoPlayer({
     >
       <video
         ref={videoRef}
-        controls
+        controls={hasStarted}
+        preload={poster && dim && !autoplay ? 'none' : 'metadata'}
         playsInline
         loop={videoLoop}
         className="block h-full w-full object-contain"
-        src={videoUrl}
+        src={videoUrl && useFrameHint ? `${videoUrl}#t=0.001` : videoUrl}
+        onLoadedData={() => setHasFrame(true)}
         onPointerDown={handleMediaInteraction}
         onTouchStart={handleMediaInteraction}
         onClick={handleMediaInteraction}
         onPlay={(event) => {
           setIsPlaying(true)
+          setHasStarted(true)
           mediaManager.registerPlaying(event.currentTarget)
         }}
         onPause={(event) => {
@@ -188,13 +207,29 @@ export default function VideoPlayer({
         onLoadedMetadata={(event) => {
           const v = event.currentTarget
           if (v.videoWidth > 0 && v.videoHeight > 0) {
-            setIntrinsicDim({ width: v.videoWidth, height: v.videoHeight })
+            const size = { width: v.videoWidth, height: v.videoHeight }
+            setIntrinsicDim(size)
+            if (!imeta?.dim) mediaSize.remember(src, size)
+          } else {
+            onAudioOnly?.()
           }
           markSuccess()
         }}
         muted={muteMedia}
         onError={handleError}
       />
+      {!hasStarted && (
+        <VideoCover
+          imeta={imeta}
+          pubkey={pubkey}
+          hasFrame={hasFrame}
+          onPlay={() => {
+            blurFocusedTextInput()
+            mediaManager.play(videoRef.current)
+            videoRef.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
       <DropdownMenu open={speedMenuOpen} onOpenChange={setSpeedMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
@@ -204,7 +239,9 @@ export default function VideoPlayer({
             onPointerDown={blurFocusedTextInput}
             className={cn(
               'absolute end-2 top-2 cursor-pointer border-0 bg-transparent px-2 py-1 text-sm font-medium text-white transition-opacity [text-shadow:0_1px_3px_rgb(0_0_0/80%)] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white',
-              controlsVisible || speedMenuOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
+              hasStarted && (controlsVisible || speedMenuOpen)
+                ? 'opacity-100'
+                : 'pointer-events-none opacity-0'
             )}
           >
             {playbackRate}x

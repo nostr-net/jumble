@@ -416,6 +416,7 @@ export default {
     Never: 'कभी नहीं',
     'Click to load image': 'इमेज लोड करने के लिए क्लिक करें',
     'Click to load media': 'मीडिया लोड करने के लिए क्लिक करें',
+    'Play video': 'वीडियो चलाएँ',
     'Click to load YouTube video': 'YouTube वीडियो लोड करने के लिए क्लिक करें',
     '{{count}} reviews': '{{count}} समीक्षाएं',
     'Write a review': 'समीक्षा लिखें',
@@ -1348,6 +1349,17 @@ export default {
     Decks: 'डेक',
     'New deck': 'नया डेक',
     'Enter deck name': 'डेक का नाम दर्ज करें',
-    'Delete deck "{{name}}"?': 'डेक "{{name}}" हटाएं?'
+    'Delete deck "{{name}}"?': 'डेक "{{name}}" हटाएं?',
+    'Name, npub, list address, or relay URL': 'नाम, npub, सूची का पता या रिले URL',
+    Lists: 'सूचियां',
+    'Show posts': 'पोस्ट दिखाएं',
+    'See their Following feed': 'उनकी फ़ॉलोइंग फ़ीड देखें',
+    'Nothing found': 'कुछ नहीं मिला',
+    'List not found': 'सूची नहीं मिली',
+    'This list has no public members': 'इस सूची में कोई सार्वजनिक सदस्य नहीं है',
+    "Couldn't load this. Check your connection and try again.":
+      'लोड नहीं हो सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble अपडेट हो गया है। जारी रखने के लिए सभी खुले Jumble टैब रीलोड करें।'
   }
 }

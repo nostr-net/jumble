@@ -1,16 +1,18 @@
+import { getMediaKind } from '@/lib/media-kind'
 import { cn } from '@/lib/utils'
 import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import blossomService from '@/services/blossom.service'
+import mediaSize from '@/services/media-size.service'
+import { TImetaInfo } from '@/types'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import AudioPlayer from '../AudioPlayer'
 import VideoPlayer from '../VideoPlayer'
 import ExternalLink from '../ExternalLink'
+import { MediaPlaceholder } from '../Image'
 import { getVideoDisplayStyle, VideoSize } from '../VideoPlayer/display-size'
 
-const AUDIO_EXTENSIONS = ['mp3', 'wav', 'flac', 'aac', 'm4a', 'opus', 'wma']
-
-type MediaInfo = { type: 'video'; dim: VideoSize } | { type: 'audio' }
+type MediaInfo = { type: 'video'; dim?: VideoSize } | { type: 'audio' }
 
 function probeMediaType(url: string): Promise<MediaInfo | null> {
   return new Promise((resolve) => {
@@ -44,13 +46,13 @@ export default function MediaPlayer({
   pubkey,
   className,
   mustLoad = false,
-  dim
+  imeta
 }: {
   src: string
   pubkey?: string
   className?: string
   mustLoad?: boolean
-  dim?: { width: number; height: number }
+  imeta?: TImetaInfo
 }) {
   const { t } = useTranslation()
   const { autoLoadMedia } = useContentPolicy()
@@ -62,6 +64,9 @@ export default function MediaPlayer({
   } | null>(null)
   const mediaInfo =
     detectedMedia?.src === src && detectedMedia.pubkey === pubkey ? detectedMedia.info : null
+  const [rememberedSize] = useState(() => mediaSize.get(src))
+  const dim = imeta?.dim ?? rememberedSize
+  const mimeType = imeta?.mimeType
   const [error, setError] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const [nearViewport, setNearViewport] = useState(false)
@@ -103,7 +108,7 @@ export default function MediaPlayer({
       setDetectedMedia(null)
       return
     }
-    // Probing fetches the media's metadata, so wait until the player is
+    // Players and probes fetch the media's metadata, so wait until the player is
     // close to the viewport; the placeholder below reserves its footprint.
     if (!nearViewport) return
 
@@ -111,14 +116,10 @@ export default function MediaPlayer({
     setError(false)
 
     const detect = async () => {
-      let extension: string | undefined
-      try {
-        extension = new URL(src).pathname.split('.').pop()?.toLowerCase()
-      } catch {
-        // ignore
-      }
-      if (extension && AUDIO_EXTENSIONS.includes(extension)) {
-        if (!cancelled) setDetectedMedia({ src, pubkey, info: { type: 'audio' } })
+      // Only probe files whose type isn't known; probing loads their metadata twice.
+      const kind = getMediaKind(src, mimeType)
+      if (kind) {
+        setDetectedMedia({ src, pubkey, info: { type: kind } })
         return
       }
 
@@ -148,7 +149,7 @@ export default function MediaPlayer({
     return () => {
       cancelled = true
     }
-  }, [src, pubkey, display, mustLoad, nearViewport])
+  }, [src, pubkey, mimeType, display, mustLoad, nearViewport])
 
   if (error) {
     return <ExternalLink url={src} />
@@ -174,12 +175,24 @@ export default function MediaPlayer({
         ref={rootRef}
         className={cn('bg-muted block overflow-hidden rounded-xl border', className)}
         style={getVideoDisplayStyle(dim)}
-      />
+      >
+        <MediaPlaceholder thumbHash={imeta?.thumbHash} blurHash={imeta?.blurHash} />
+      </div>
     )
   }
 
   if (mediaInfo.type === 'video') {
-    return <VideoPlayer src={src} pubkey={pubkey} className={className} dim={mediaInfo.dim} />
+    return (
+      <VideoPlayer
+        key={src}
+        src={src}
+        pubkey={pubkey}
+        className={className}
+        dim={mediaInfo.dim ?? dim}
+        imeta={imeta}
+        onAudioOnly={() => setDetectedMedia({ src, pubkey, info: { type: 'audio' } })}
+      />
+    )
   }
 
   return <AudioPlayer src={src} pubkey={pubkey} className={className} />

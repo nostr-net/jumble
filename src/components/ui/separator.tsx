@@ -1,24 +1,28 @@
 import * as React from 'react'
-import * as SeparatorPrimitive from '@radix-ui/react-separator'
 
 import { cn } from '@/lib/utils'
 
 const Separator = React.forwardRef<
-  React.ElementRef<typeof SeparatorPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof SeparatorPrimitive.Root>
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement> & {
+    orientation?: 'horizontal' | 'vertical'
+    /** Only visual; hidden from assistive technology. */
+    decorative?: boolean
+  }
 >(({ className, orientation = 'horizontal', decorative = true, ...props }, ref) => (
-  <SeparatorPrimitive.Root
+  <div
     ref={ref}
-    decorative={decorative}
-    orientation={orientation}
+    role={decorative ? 'none' : 'separator'}
+    aria-orientation={!decorative && orientation === 'vertical' ? orientation : undefined}
+    data-orientation={orientation}
     className={cn(
-      'shrink-0 bg-border/60',
+      'bg-border/60 shrink-0',
       orientation === 'horizontal' ? 'h-px w-full' : 'h-full w-px',
       className
     )}
     {...props}
   />
 ))
-Separator.displayName = SeparatorPrimitive.Root.displayName
+Separator.displayName = 'Separator'
 
 export { Separator }

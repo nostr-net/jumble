@@ -6,7 +6,7 @@ import indexedDb from '@/services/indexed-db.service'
 import { Event } from 'nostr-tools'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { parseTagList } from '@/lib/tag-list'
 import { useNostr } from './NostrProvider'
 
 type TPinnedUsersContext = {
@@ -140,7 +140,7 @@ export function PinnedUsersProvider({ children }: { children: React.ReactNode })
           await indexedDb.putDecryptedContent(event.id, plainText)
         }
 
-        const privateTags = z.array(z.array(z.string())).parse(JSON.parse(plainText))
+        const privateTags = parseTagList(JSON.parse(plainText))
         console.log(
           '[PinnedUsers] Decrypted privateTags count:',
           privateTags.length,

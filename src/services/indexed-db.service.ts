@@ -17,7 +17,7 @@ import {
 } from '@/lib/event-store-query'
 import { isPreferredNipCdCatalog } from '@/lib/nip-cd'
 import { tagNameEquals } from '@/lib/tag'
-import { TDmConversation, TDmMessage, TGifRecord, TRelayInfo } from '@/types'
+import { TDmConversation, TDmMessage, TGifRecord, TRelayInfo, TWebMetadata } from '@/types'
 import { TPostDraft } from '@/types/post-draft'
 import { mergeRelayObservationRecord, RelayObservationRecord } from '@/lib/relay-observation'
 import dayjs from 'dayjs'
@@ -55,6 +55,8 @@ const StoreNames = {
   RELAY_SETS: 'relaySets',
   FOLLOWING_FAVORITE_RELAYS: 'followingFavoriteRelays',
   RELAY_INFOS: 'relayInfos',
+  WEB_METADATA: 'webMetadata',
+  MEDIA_SIZES: 'mediaSizes',
   DECRYPTED_CONTENTS: 'decryptedContents',
   PINNED_USERS_EVENTS: 'pinnedUsersEvents',
   EVENTS: 'events',
@@ -69,7 +71,7 @@ const StoreNames = {
   RELAY_INFO_EVENTS: 'relayInfoEvents' // deprecated
 }
 
-const DB_VERSION = 27
+const DB_VERSION = 28
 const EVENT_TAG_KEYS_SCHEMA_VERSION = 27
 const MAX_STORED_EVENTS = 50_000
 
@@ -222,6 +224,23 @@ class IndexedDbService {
 
   private db: IDBDatabase | null = null
   private initPromise: Promise<void> | null = null
+  private hasVersionConflict = false
+  private versionConflictListener: ((hasConflict: boolean) => void) | undefined
+
+  /**
+   * Reports when another tab running a different version keeps this one from using the
+   * database, and when that is over.
+   */
+  onVersionConflict(listener: (hasConflict: boolean) => void) {
+    this.versionConflictListener = listener
+    if (this.hasVersionConflict) listener(true)
+  }
+
+  private setVersionConflict(hasConflict: boolean) {
+    if (this.hasVersionConflict === hasConflict) return
+    this.hasVersionConflict = hasConflict
+    this.versionConflictListener?.(hasConflict)
+  }
 
   init(): Promise<void> {
     if (!this.initPromise) {
@@ -232,8 +251,19 @@ class IndexedDbService {
           reject(event)
         }
 
+        // An older tab still has the database open. The upgrade goes on once it closes.
+        request.onblocked = () => this.setVersionConflict(true)
+
         request.onsuccess = () => {
-          this.db = request.result
+          const db = request.result
+          this.db = db
+          // A newer tab wants to upgrade: make way instead of blocking it.
+          db.onversionchange = (event) => {
+            db.close()
+            this.db = null
+            if (event.newVersion !== null) this.setVersionConflict(true)
+          }
+          this.setVersionConflict(false)
           resolve()
         }
 
@@ -290,6 +320,12 @@ class IndexedDbService {
           }
           if (!db.objectStoreNames.contains(StoreNames.RELAY_INFOS)) {
             db.createObjectStore(StoreNames.RELAY_INFOS, { keyPath: 'key' })
+          }
+          if (!db.objectStoreNames.contains(StoreNames.WEB_METADATA)) {
+            db.createObjectStore(StoreNames.WEB_METADATA, { keyPath: 'key' })
+          }
+          if (!db.objectStoreNames.contains(StoreNames.MEDIA_SIZES)) {
+            db.createObjectStore(StoreNames.MEDIA_SIZES, { keyPath: 'key' })
           }
           if (!db.objectStoreNames.contains(StoreNames.PIN_LIST_EVENTS)) {
             db.createObjectStore(StoreNames.PIN_LIST_EVENTS, { keyPath: 'key' })
@@ -869,6 +905,58 @@ class IndexedDbService {
         transaction.commit()
         reject(event)
       }
+    })
+  }
+
+  async getWebMetadata(url: string): Promise<TValue<TWebMetadata> | undefined> {
+    await this.initPromise
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        return reject('database not initialized')
+      }
+      const request = this.db
+        .transaction(StoreNames.WEB_METADATA, 'readonly')
+        .objectStore(StoreNames.WEB_METADATA)
+        .get(url)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+  }
+
+  async putWebMetadata(url: string, metadata: TWebMetadata): Promise<void> {
+    return this.putValues(StoreNames.WEB_METADATA, [[url, metadata]])
+  }
+
+  async getMediaSizes(limit: number): Promise<TValue<{ width: number; height: number }>[]> {
+    await this.initPromise
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        return reject('database not initialized')
+      }
+      const request = this.db
+        .transaction(StoreNames.MEDIA_SIZES, 'readonly')
+        .objectStore(StoreNames.MEDIA_SIZES)
+        .getAll(null, limit)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+  }
+
+  async putMediaSizes(sizes: [string, { width: number; height: number }][]): Promise<void> {
+    return this.putValues(StoreNames.MEDIA_SIZES, sizes)
+  }
+
+  private async putValues<T>(storeName: string, entries: [string, T][]): Promise<void> {
+    await this.initPromise
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        return reject('database not initialized')
+      }
+      const transaction = this.db.transaction(storeName, 'readwrite')
+      const store = transaction.objectStore(storeName)
+      entries.forEach(([key, value]) => store.put(this.formatValue(key, value)))
+      transaction.oncomplete = () => resolve()
+      transaction.onabort = () => reject(transaction.error)
     })
   }
 
@@ -1704,6 +1792,14 @@ class IndexedDbService {
       {
         name: StoreNames.RELAY_INFOS,
         expirationTimestamp: Date.now() - 1000 * 60 * 60 * 24 * 30 // 30 day
+      },
+      {
+        name: StoreNames.WEB_METADATA,
+        expirationTimestamp: Date.now() - 1000 * 60 * 60 * 24 * 30 // 30 days
+      },
+      {
+        name: StoreNames.MEDIA_SIZES,
+        expirationTimestamp: Date.now() - 1000 * 60 * 60 * 24 * 14 // 14 days
       },
       {
         name: StoreNames.PIN_LIST_EVENTS,

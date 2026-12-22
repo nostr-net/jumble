@@ -13,6 +13,18 @@ window.addEventListener('resize', setVh)
 window.addEventListener('orientationchange', setVh)
 setVh()
 
+// After an update the server may no longer have the files this version starts with.
+// Reload into the new version, but never in a loop. Once the app is running, a reload
+// could discard unsaved work, so failed downloads are left to whoever asked for them.
+const PRELOAD_RELOAD_KEY = 'preloadErrorReloadedAt'
+const reloadIntoNewVersion = () => {
+  const reloadedAt = Number(sessionStorage.getItem(PRELOAD_RELOAD_KEY))
+  if (!navigator.onLine || Date.now() - reloadedAt < 60_000) return
+  sessionStorage.setItem(PRELOAD_RELOAD_KEY, String(Date.now()))
+  window.location.reload()
+}
+window.addEventListener('vite:preloadError', reloadIntoNewVersion)
+
 const bootstrap = async () => {
   // Electron without an OS keychain encrypts its stores with a password-derived
   // key; gate the boot behind the unlock screen first. Returns true when a
@@ -33,6 +45,7 @@ const bootstrap = async () => {
   // snapshot, including preferences used by language detection.
   const { startApplication } = await import('./app-bootstrap')
   await startApplication()
+  window.removeEventListener('vite:preloadError', reloadIntoNewVersion)
 }
 
 bootstrap().catch((error) => {

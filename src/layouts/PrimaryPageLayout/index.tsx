@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
 import MobileMeDrawerButton from '@/components/MobileMeDrawerButton'
 import ScrollToTopButton from '@/components/ScrollToTopButton'
@@ -99,9 +100,9 @@ const PrimaryPageLayout = forwardRef(
         scrollToTop: (behavior: ScrollBehavior = 'smooth') => {
           setTimeout(() => {
             if (!useWindowScrollLayout && scrollAreaRef.current) {
-              return scrollAreaRef.current.scrollTo({ top: 0, behavior })
+              return scrollAreaRef.current.scrollTo({ top: 0, behavior: getScrollBehavior(behavior) })
             }
-            window.scrollTo({ top: 0, behavior })
+            window.scrollTo({ top: 0, behavior: getScrollBehavior(behavior) })
           }, 10)
         }
       }),

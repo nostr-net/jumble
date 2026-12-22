@@ -23,6 +23,7 @@ export default function HighlightPreview({
       <Content
         content={translatedEvent?.content ?? event.content}
         emojiInfos={emojiInfos}
+        event={event}
         className="pe-0.5 italic"
       />
     </div>

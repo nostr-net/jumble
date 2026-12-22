@@ -413,6 +413,7 @@ export default {
     Never: 'هرگز',
     'Click to load image': 'برای بارگذاری تصویر کلیک کنید',
     'Click to load media': 'برای بارگذاری رسانه کلیک کنید',
+    'Play video': 'پخش ویدیو',
     'Click to load YouTube video': 'برای بارگذاری ویدیو YouTube کلیک کنید',
     '{{count}} reviews': '{{count}} نقد',
     'Write a review': 'نوشتن نقد',
@@ -1347,6 +1348,17 @@ export default {
     Decks: 'مجموعه‌های ستون',
     'New deck': 'مجموعه ستون جدید',
     'Enter deck name': 'نام مجموعه ستون را وارد کنید',
-    'Delete deck "{{name}}"?': 'مجموعه ستون "{{name}}" حذف شود؟'
+    'Delete deck "{{name}}"?': 'مجموعه ستون "{{name}}" حذف شود؟',
+    'Name, npub, list address, or relay URL': 'نام، npub، نشانی فهرست یا آدرس رله',
+    Lists: 'فهرست‌ها',
+    'Show posts': 'نمایش پست‌ها',
+    'See their Following feed': 'دیدن فید دنبال‌شده‌های او',
+    'Nothing found': 'چیزی پیدا نشد',
+    'List not found': 'فهرست پیدا نشد',
+    'This list has no public members': 'این فهرست عضو عمومی ندارد',
+    "Couldn't load this. Check your connection and try again.":
+      'بارگیری نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble به‌روزرسانی شد. برای ادامه، همه زبانه‌های باز Jumble را دوباره بارگیری کنید.'
   }
 }

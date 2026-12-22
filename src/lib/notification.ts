@@ -1,6 +1,6 @@
 import { ExtendedKind, SUPPORTED_KINDS } from '@/constants'
 import { TNotificationFilter } from '@/types'
-import { kinds, validateEvent, type Filter, type NostrEvent } from 'nostr-tools'
+import { kinds, validateEvent, verifyEvent, type Filter, type NostrEvent } from 'nostr-tools'
 import {
   getEmbeddedPubkeys,
   getEventAuthorPubkey,
@@ -49,13 +49,25 @@ export function getReactionTargetId(event: NostrEvent): string | undefined {
   return reference ? generateBech32IdFromETag(reference) : undefined
 }
 
+const repostedEvents = new WeakMap<NostrEvent, { target?: NostrEvent }>()
+
+/**
+ * The note copied into a repost. Without a valid signature the copy is only the
+ * reposter's claim, not something its author wrote.
+ */
 export function getRepostedNotificationEvent(event: NostrEvent): NostrEvent | undefined {
-  try {
-    const target = JSON.parse(event.content) as NostrEvent
-    return target && validateEvent(target) ? target : undefined
-  } catch {
-    return undefined
+  let reposted = repostedEvents.get(event)
+  if (!reposted) {
+    reposted = {}
+    try {
+      const target = JSON.parse(event.content) as NostrEvent
+      if (target && validateEvent(target) && verifyEvent(target)) reposted.target = target
+    } catch {
+      // Not a copy of a note.
+    }
+    repostedEvents.set(event, reposted)
   }
+  return reposted.target
 }
 
 export function getNotificationFilterType(
@@ -170,6 +182,14 @@ export async function notificationFilter(
     mutePubkeySet.has(authorPubkey) ||
     (hideContentMentioningMutedUsers && isMentioningMutedUsers(event, mutePubkeySet)) ||
     !(await meetsMinTrustScore(authorPubkey))
+  ) {
+    return false
+  }
+
+  // The list shows the reposted note, so a repost without a genuine one has no row.
+  if (
+    (event.kind === kinds.Repost || event.kind === kinds.GenericRepost) &&
+    !getRepostedNotificationEvent(event)
   ) {
     return false
   }

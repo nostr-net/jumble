@@ -5,7 +5,7 @@ import { act, createElement, useState } from 'react'
 import { createRoot, Root } from 'react-dom/client'
 import type { Editor } from '@tiptap/react'
 import type { TPostDraftUnsigned } from '@/types/post-draft'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import NewPost from '@/components/NewPost'
 import SidebarPostButton from '@/components/Sidebar/PostButton'
 import BottomPostButton from '@/components/BottomNavigationBar/PostButton'
@@ -83,6 +83,11 @@ vi.mock('./PostContent', async () => {
 
 let root: Root
 let container: HTMLDivElement
+
+// The editor loads on first open; fetch it up front so opening settles within act().
+beforeAll(async () => {
+  await import('./Editor')
+})
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

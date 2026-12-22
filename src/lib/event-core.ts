@@ -26,7 +26,7 @@ const EVENT_IS_REPLY_NOTE_CACHE = new LRUCache<string, boolean>({ max: 10000 })
 export function isNsfwEvent(event: Event) {
   return event.tags.some(
     ([tagName, tagValue]) =>
-      tagName === 'content-warning' || (tagName === 't' && tagValue.toLowerCase() === 'nsfw')
+      tagName === 'content-warning' || (tagName === 't' && tagValue?.toLowerCase() === 'nsfw')
   )
 }
 

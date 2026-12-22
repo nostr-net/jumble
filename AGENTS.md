@@ -22,10 +22,9 @@ Jumble is a user-friendly Nostr client for exploring relay feeds.
 - **Styling Solution**:
   - Tailwind CSS 4.x (primary styling framework)
   - Radix UI (unstyled component library)
-  - next-themes (theme management)
   - tw-animate-css (animations)
 - **State Management**: Jotai 3.x
-- **Routing**: path-to-regexp (custom routing solution)
+- **Routing**: custom, see `src/lib/route-match.ts`
 - **Rich Text Editor**: TipTap 3.x
 - **Nostr Protocol**: nostr-tools 2.x
 - **Other Key Libraries**:

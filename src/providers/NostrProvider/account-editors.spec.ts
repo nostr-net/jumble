@@ -2,7 +2,7 @@
 import MailboxSetting from '@/components/MailboxSetting'
 import ProfileEditorPage from '@/pages/secondary/ProfileEditorPage'
 import RizfulPage from '@/pages/secondary/RizfulPage'
-import { connectNWC } from '@getalby/bitcoin-connect'
+import { connectNWC } from '@/lib/bitcoin-connect'
 import { ZapProvider } from '@/providers/ZapProvider'
 import { useNostr } from '@/providers/NostrProvider'
 import { act, createElement, Fragment, type ReactNode } from 'react'
@@ -25,11 +25,7 @@ vi.mock('@/services/lightning.service', () => ({ default: {} }))
 vi.mock('@/services/local-storage.service', () => ({
   default: { getDefaultZapSats: () => 0, getDefaultZapComment: () => '', getQuickZap: () => false }
 }))
-vi.mock('@getalby/bitcoin-connect-react', () => ({
-  onConnected: () => vi.fn(),
-  onDisconnected: () => vi.fn()
-}))
-vi.mock('@getalby/bitcoin-connect', () => ({
+vi.mock('@/lib/bitcoin-connect', () => ({
   connectNWC: vi.fn(),
   WebLNProviders: { NostrWebLNProvider: class {} }
 }))

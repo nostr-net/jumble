@@ -1,7 +1,7 @@
 import { BoundedMap } from '@/lib/bounded-map'
 import blossomCache from '@/services/blossom-cache.service'
 import client from '@/services/client.service'
-import { getHashFromURL } from 'blossom-client-sdk'
+import { getHashFromURL } from '@/lib/blossom'
 
 class BlossomService {
   static instance: BlossomService

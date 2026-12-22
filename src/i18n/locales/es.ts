@@ -417,6 +417,7 @@ export default {
     Never: 'Nunca',
     'Click to load image': 'Haz clic para cargar la imagen',
     'Click to load media': 'Haz clic para cargar los medios',
+    'Play video': 'Reproducir video',
     'Click to load YouTube video': 'Haz clic para cargar el video de YouTube',
     '{{count}} reviews': '{{count}} reseñas',
     'Write a review': 'Escribir una reseña',
@@ -1359,6 +1360,17 @@ export default {
     Decks: 'Decks',
     'New deck': 'Nuevo deck',
     'Enter deck name': 'Ingresa el nombre del deck',
-    'Delete deck "{{name}}"?': '¿Eliminar el deck "{{name}}"?'
+    'Delete deck "{{name}}"?': '¿Eliminar el deck "{{name}}"?',
+    'Name, npub, list address, or relay URL': 'Nombre, npub, dirección de lista o URL de relé',
+    Lists: 'Listas',
+    'Show posts': 'Mostrar publicaciones',
+    'See their Following feed': 'Ver su feed de seguidos',
+    'Nothing found': 'No se encontró nada',
+    'List not found': 'Lista no encontrada',
+    'This list has no public members': 'Esta lista no tiene miembros públicos',
+    "Couldn't load this. Check your connection and try again.":
+      'No se pudo cargar. Comprueba tu conexión e inténtalo de nuevo.',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'Jumble se ha actualizado. Recarga todas las pestañas abiertas de Jumble para continuar.'
   }
 }

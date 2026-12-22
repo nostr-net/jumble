@@ -10,6 +10,16 @@ function supportsResize(hostname: string): boolean {
   )
 }
 
+// Wide enough for a feed column; screens with a higher density ask for more.
+const CONTENT_IMAGE_WIDTH = 640
+
+/** Width to request for a picture inside a note, or undefined to load the original. */
+export function getContentResizeWidth(url: string): number | undefined {
+  // Resizing can drop the animation.
+  if (/\.gif(?:$|[?#])/i.test(url)) return undefined
+  return CONTENT_IMAGE_WIDTH * Math.max(1, window.devicePixelRatio || 1)
+}
+
 /**
  * Returns a resized variant of `url` for hosts with documented on-the-fly
  * resize support, snapping `widthPx` to the nearest served size (ties round

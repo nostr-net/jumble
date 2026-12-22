@@ -51,9 +51,16 @@ export function generateBech32IdFromATag(tag: string[]) {
 export function getImetaInfoFromImetaTag(tag: string[], pubkey?: string): TImetaInfo | null {
   if (tag[0] !== 'imeta') return null
   const imeta: Partial<TImetaInfo> = { pubkey }
+  let image: string | undefined
+  let thumb: string | undefined
 
   for (let i = 1; i < tag.length; i++) {
-    const [k, v] = tag[i].split(' ')
+    const separator = tag[i].indexOf(' ')
+    if (separator === -1) continue
+    const k = tag[i].slice(0, separator)
+    const text = tag[i].slice(separator + 1).trim()
+    const v = text.split(' ')[0]
+    if (!v) continue
     switch (k) {
       case 'url':
         imeta.url = v
@@ -79,10 +86,25 @@ export function getImetaInfoFromImetaTag(tag: string[], pubkey?: string): TImeta
         }
         break
       }
+      case 'alt':
+        imeta.alt = text
+        break
+      case 'm':
+        imeta.mimeType = v.toLowerCase()
+        break
+      // `image` is the full-size preview, `thumb` a smaller one; both may repeat.
+      case 'image':
+        if (/^https?:\/\//i.test(v)) image ??= v
+        break
+      case 'thumb':
+        if (/^https?:\/\//i.test(v)) thumb ??= v
+        break
     }
   }
 
   if (!imeta.url) return null
+  const poster = image ?? thumb
+  if (poster) imeta.poster = poster
   return imeta as TImetaInfo
 }
 

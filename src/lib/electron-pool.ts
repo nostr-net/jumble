@@ -35,7 +35,8 @@ export class ElectronRelay implements IRelay {
     readonly url: string,
     private readonly bridge: TElectronBridge,
     private readonly listeners: Map<string, TSubHandlers>,
-    private readonly publishStarts: Map<string, (at: number) => void>
+    private readonly publishStarts: Map<string, (at: number) => void>,
+    private readonly authSigners: Map<string, TSignAuthEvent>
   ) {}
 
   async publish(event: NEvent, onstart?: (at: number) => void): Promise<void> {
@@ -57,11 +58,16 @@ export class ElectronRelay implements IRelay {
     }
   }
 
-  async auth(_signFn: TSignAuthEvent): Promise<void> {
-    // In Electron mode, signing is triggered by the main process via an
-    // auth-request IPC message handled at the pool level; the signer
-    // callback argument is ignored here.
-    await this.bridge.relay.auth(this.url)
+  async auth(signFn: TSignAuthEvent): Promise<void> {
+    // The main process asks for the signature with an auth-request message, which the
+    // pool answers with this function: it knows which account may sign in here.
+    const operationId = crypto.randomUUID()
+    this.authSigners.set(operationId, signFn)
+    try {
+      await this.bridge.relay.auth(this.url, operationId)
+    } finally {
+      this.authSigners.delete(operationId)
+    }
   }
 
   subscribe(filters: Filter[], handlers: TSubHandlers): TSubCloser {
@@ -97,17 +103,16 @@ export class ElectronPool implements IRelayPool {
   private relays = new BoundedMap<string, ElectronRelay>({ maxSize: 1_000 })
   private listeners = new Map<string, TSubHandlers>()
   private publishStarts = new Map<string, (at: number) => void>()
+  private authSigners = new Map<string, TSignAuthEvent>()
   private bridge: TElectronBridge
-  private getSigner: () => TSignAuthEvent | undefined
 
-  constructor(getSigner: () => TSignAuthEvent | undefined) {
+  constructor() {
     const bridge = getElectronBridge()
     if (!bridge) {
       throw new Error('Electron bridge is not available')
     }
 
     this.bridge = bridge
-    this.getSigner = getSigner
 
     bridge.relay.onObservation((observation) => {
       switch (observation.type) {
@@ -141,8 +146,8 @@ export class ElectronPool implements IRelayPool {
       }
     })
 
-    bridge.relay.onAuthRequest(async ({ requestId, authEvent }) => {
-      const signer = this.getSigner()
+    bridge.relay.onAuthRequest(async ({ requestId, operationId, authEvent }) => {
+      const signer = this.authSigners.get(operationId)
       if (!signer) {
         bridge.relay.sendAuthResponse({ requestId, error: 'not logged in' })
         return
@@ -247,7 +252,7 @@ export class ElectronPool implements IRelayPool {
     url = normalizeUrl(url)
     let r = this.relays.get(url)
     if (!r) {
-      r = new ElectronRelay(url, this.bridge, this.listeners, this.publishStarts)
+      r = new ElectronRelay(url, this.bridge, this.listeners, this.publishStarts, this.authSigners)
       this.relays.set(url, r)
     }
     return r

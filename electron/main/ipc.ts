@@ -60,7 +60,9 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.drainSub, (_e, subId: string) => manager.drainSub(subId))
 
-  ipcMain.handle(IPC_CHANNELS.auth, (_e, url: string) => manager.auth(url))
+  ipcMain.handle(IPC_CHANNELS.auth, (_e, url: string, operationId: string) =>
+    manager.auth(url, operationId)
+  )
 
   ipcMain.handle(IPC_CHANNELS.close, (_e, urls?: string[]) => manager.close(urls))
 

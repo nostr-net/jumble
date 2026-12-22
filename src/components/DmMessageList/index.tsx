@@ -1,3 +1,4 @@
+import { getScrollBehavior } from '@/lib/motion'
 import { copyText } from '@/lib/native-system'
 import DmReplyPreview from '@/components/DmReplyPreview'
 import {
@@ -159,7 +160,7 @@ export default function DmMessageList({
   const scrollToMessage = useCallback((id: string) => {
     const el = messageRefsMap.current.get(id)
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.scrollIntoView({ behavior: getScrollBehavior('smooth'), block: 'center' })
       setHighlightedId(id)
       setElevatedId(id)
       setTimeout(() => setHighlightedId(null), 1500)
@@ -317,7 +318,7 @@ export default function DmMessageList({
           // Wait for React render + browser layout before scrolling
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
-              bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+              bottomRef.current?.scrollIntoView({ behavior: getScrollBehavior('smooth') })
             })
           })
         } else {
@@ -404,7 +405,7 @@ export default function DmMessageList({
   const scrollToBottom = useCallback(() => {
     flushPendingMessages()
     requestAnimationFrame(() => {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+      bottomRef.current?.scrollIntoView({ behavior: getScrollBehavior('smooth') })
       setShowScrollToBottom(false)
     })
   }, [flushPendingMessages])
@@ -1074,7 +1075,7 @@ function DmContent({
   onRevealMedia: () => void
 }) {
   const { autoLoadMedia } = useContentPolicy()
-  const { allImages, segments, isEmojiOnly } = useMemo(() => {
+  const { allImages, imetaByUrl, segments, isEmojiOnly } = useMemo(() => {
     if (!content) return { allImages: [], segments: [], isEmojiOnly: false }
 
     const nodes = parseContent(content, [
@@ -1133,7 +1134,7 @@ function DmContent({
     }
     const isEmojiOnly = emojiOnly && emojiCount > 0 && emojiCount <= 3
 
-    return { allImages, segments, isEmojiOnly }
+    return { allImages, imetaByUrl, segments, isEmojiOnly }
   }, [content, tags])
 
   const emojiInfos = useMemo(() => getEmojiInfosFromEmojiTags(tags), [tags])
@@ -1255,7 +1256,14 @@ function DmContent({
           )
         }
         if (node.type === 'media') {
-          return <MediaPlayer key={si} src={node.data} mustLoad={mediaRevealed} />
+          return (
+            <MediaPlayer
+              key={si}
+              src={node.data}
+              mustLoad={mediaRevealed}
+              imeta={imetaByUrl?.get(node.data)}
+            />
+          )
         }
         if (node.type === 'youtube') {
           return <YoutubeEmbeddedPlayer key={si} url={node.data} mustLoad={mediaRevealed} />

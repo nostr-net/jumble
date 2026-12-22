@@ -1,12 +1,10 @@
 import { validateZapReceipt as validateSharedZapReceipt } from '@/lib/zap-validation'
 import { CODY_PUBKEY, JUMBLE_PUBKEY } from '@/constants'
-import { isAndroid } from '@/lib/platform'
 import { BoundedMap } from '@/lib/bounded-map'
 import { getEventAuthorPubkey } from '@/lib/event'
 import { getZapInfoFromEvent } from '@/lib/event-metadata'
 import { getDefaultRelayUrls } from '@/lib/relay'
 import { TProfile } from '@/types'
-import { init, launchPaymentModal } from '@getalby/bitcoin-connect-react'
 import { Invoice } from '@getalby/lightning-tools'
 import { bech32 } from '@scure/base'
 import DataLoader from 'dataloader'
@@ -47,11 +45,6 @@ class LightningService {
   constructor() {
     if (!LightningService.instance) {
       LightningService.instance = this
-      init({
-        appName: 'Jumble',
-        showBalance: false,
-        ...(isAndroid() ? { filters: ['nwc'] } : {})
-      })
     }
     return LightningService.instance
   }
@@ -124,6 +117,7 @@ class LightningService {
       return { preimage, invoice: pr }
     }
 
+    const { launchPaymentModal } = await import('@/lib/bitcoin-connect')
     return new Promise((resolve) => {
       closeOuterModel?.()
       let checkPaymentInterval: ReturnType<typeof setInterval> | undefined
@@ -190,6 +184,7 @@ class LightningService {
       return { preimage, invoice: invoice }
     }
 
+    const { launchPaymentModal } = await import('@/lib/bitcoin-connect')
     return new Promise((resolve) => {
       closeOuterModel?.()
       launchPaymentModal({

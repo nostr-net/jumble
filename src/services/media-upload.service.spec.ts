@@ -37,10 +37,9 @@ const mediaMetaMock = vi.hoisted(() => ({
 
 vi.mock('@/lib/media-meta', () => mediaMetaMock)
 
-vi.mock('blossom-client-sdk', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('blossom-client-sdk')>()),
-  ...blossomClientMock,
-  Actions: { mirrorBlob: blossomClientMock.mirrorBlob }
+vi.mock('@/lib/blossom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/blossom')>()),
+  ...blossomClientMock
 }))
 
 import mediaUpload, { UPLOAD_ABORTED_ERROR_MSG } from './media-upload.service'
@@ -141,9 +140,7 @@ describe('Blossom media uploads', () => {
       'https://second.example/upload'
     ])
     expect(blossomClientMock.mirrorBlob).toHaveBeenCalledTimes(1)
-    expect(blossomClientMock.mirrorBlob).toHaveBeenCalledWith(servers[2], blob, {
-      auth: expect.anything()
-    })
+    expect(blossomClientMock.mirrorBlob).toHaveBeenCalledWith(servers[2], blob, expect.anything())
   })
 
   it('reports failure only after trying every server', async () => {
@@ -335,6 +332,36 @@ describe('Blossom media uploads', () => {
       'thumbhash dGh1bWI'
     ])
   })
+
+  it.each([true, false])(
+    'publishes a video with its poster, or without one if that upload fails (accepted: %s)',
+    async (posterAccepted) => {
+      const video = { url: 'https://first.example/video.mp4', sha256: 'v', size: 4 }
+      const poster = { url: 'https://first.example/poster.jpg', sha256: 'p', size: 2 }
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: URL, init: RequestInit) => {
+          if (init.method === 'HEAD') return new Response(null, { status: 200 })
+          if ((init.body as File).type !== 'image/jpeg') return Response.json(video)
+          return posterAccepted ? Response.json(poster) : new Response(null, { status: 403 })
+        })
+      )
+      mediaMetaMock.getMediaMeta.mockResolvedValue({
+        dim: '100x50',
+        thumbHash: 'dGh1bWI',
+        poster: new Blob(['jp'], { type: 'image/jpeg' })
+      })
+
+      const result = await mediaUpload.upload(new File(['test'], 'a.mp4', { type: 'video/mp4' }))
+
+      expect(result.url).toBe(video.url)
+      expect(result.tags).toContainEqual(['thumbhash', 'dGh1bWI'])
+      expect(result.tags.find(([name]) => name === 'image')).toEqual(
+        posterAccepted ? ['image', poster.url] : undefined
+      )
+    }
+  )
 
   it('keeps server-provided imeta fields and only fills the gaps', async () => {
     const blob = {

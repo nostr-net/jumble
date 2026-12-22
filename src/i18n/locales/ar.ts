@@ -412,6 +412,7 @@ export default {
     Never: 'أبداً',
     'Click to load image': 'انقر لتحميل الصورة',
     'Click to load media': 'انقر لتحميل الوسائط',
+    'Play video': 'تشغيل الفيديو',
     'Click to load YouTube video': 'انقر لتحميل فيديو YouTube',
     '{{count}} reviews': '{{count}} مراجعة',
     'Write a review': 'كتابة مراجعة',
@@ -1338,6 +1339,17 @@ export default {
     Decks: 'مجموعات الأعمدة',
     'New deck': 'مجموعة أعمدة جديدة',
     'Enter deck name': 'أدخل اسم مجموعة الأعمدة',
-    'Delete deck "{{name}}"?': 'حذف مجموعة الأعمدة "{{name}}"؟'
+    'Delete deck "{{name}}"?': 'حذف مجموعة الأعمدة "{{name}}"؟',
+    'Name, npub, list address, or relay URL': 'اسم أو npub أو عنوان قائمة أو رابط ريلاي',
+    Lists: 'القوائم',
+    'Show posts': 'عرض المنشورات',
+    'See their Following feed': 'عرض خلاصة متابعاته',
+    'Nothing found': 'لم يتم العثور على شيء',
+    'List not found': 'لم يتم العثور على القائمة',
+    'This list has no public members': 'لا تحتوي هذه القائمة على أعضاء عامين',
+    "Couldn't load this. Check your connection and try again.":
+      'تعذّر التحميل. تحقق من اتصالك وحاول مرة أخرى.',
+    'Jumble was updated. Reload all open Jumble tabs to continue.':
+      'تم تحديث Jumble. أعد تحميل جميع علامات تبويب Jumble المفتوحة للمتابعة.'
   }
 }

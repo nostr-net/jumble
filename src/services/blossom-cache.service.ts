@@ -1,5 +1,5 @@
 import storage from '@/services/local-storage.service'
-import { getHashFromURL } from 'blossom-client-sdk'
+import { getHashFromURL } from '@/lib/blossom'
 
 const PROBE_TIMEOUT_MS = 3000
 

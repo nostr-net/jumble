@@ -1,4 +1,5 @@
 import { IS_COMMUNITY_MODE, COMMUNITY_RELAY_SETS, COMMUNITY_RELAYS } from '@/constants'
+import { isSameFeed } from '@/lib/feed-source'
 import { isWebsocketUrl, normalizeUrl } from '@/lib/url'
 import storage from '@/services/local-storage.service'
 import { TFeedInfo, TFeedType } from '@/types'
@@ -11,6 +12,9 @@ type TSwitchFeedOptions = {
   pubkey?: string | null
   relay?: string | null
   hashtag?: string | null
+  pubkeys?: string[]
+  listId?: string
+  name?: string
 }
 
 type TFeedContext = {
@@ -126,6 +130,14 @@ export function FeedProvider({
         applyFeed({ feedType, hashtag: options.hashtag }, [], restoring)
         return
       }
+      if (feedType === 'people' && options.pubkeys?.length) {
+        applyFeed({ feedType, pubkeys: options.pubkeys }, [], restoring)
+        return
+      }
+      if (feedType === 'list' && options.listId) {
+        applyFeed({ feedType, id: options.listId, name: options.name }, [], restoring)
+        return
+      }
       setIsReady(true)
     },
     [applyFeed, clearFeed, isScoped, relaySets]
@@ -162,6 +174,9 @@ export function FeedProvider({
         activeRelaySetId: feedInfo.id,
         relay: feedInfo.id,
         hashtag: feedInfo.hashtag,
+        pubkeys: feedInfo.pubkeys,
+        listId: feedInfo.id,
+        name: feedInfo.name,
         pubkey
       },
       true
@@ -202,14 +217,7 @@ export function FeedProvider({
   // Another tab can change the feed of a column that is already open here.
   useEffect(() => {
     if (!isInitialized || !scopeFeedInfo) return
-    const current = feedInfoRef.current
-    if (
-      current?.feedType !== scopeFeedInfo.feedType ||
-      current.id !== scopeFeedInfo.id ||
-      current.hashtag !== scopeFeedInfo.hashtag
-    ) {
-      restoreFeed(scopeFeedInfo)
-    }
+    if (!isSameFeed(feedInfoRef.current, scopeFeedInfo)) restoreFeed(scopeFeedInfo)
   }, [scopeFeedInfo])
 
   const value = useMemo(

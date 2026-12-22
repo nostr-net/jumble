@@ -4,9 +4,11 @@ import {
   EMBEDDED_MENTION_REGEX,
   EMOJI_SHORT_CODE_REGEX,
   ExtendedKind,
-  POLL_TYPE
+  POLL_TYPE,
+  URL_REGEX
 } from '@/constants'
 import { BoundedMap } from '@/lib/bounded-map'
+import { trimUnmatchedParenthesis } from '@/lib/url'
 import client from '@/services/client.service'
 import customEmojiService from '@/services/custom-emoji.service'
 import mediaUpload from '@/services/media-upload.service'
@@ -174,10 +176,7 @@ export async function createShortTextNoteDraftEvent(
   const tags = emojiTags.concat(hashtags.map((hashtag) => buildTTag(hashtag)))
 
   // imeta tags
-  const images = extractImagesFromContent(transformedEmojisContent)
-  if (images && images.length) {
-    tags.push(...generateImetaTags(images))
-  }
+  tags.push(...generateImetaTags(transformedEmojisContent))
 
   // q tags
   tags.push(...quoteTags)
@@ -365,10 +364,7 @@ export async function createCommentDraftEvent(
 
   const tags = emojiTags.concat(hashtags.map((hashtag) => buildTTag(hashtag))).concat(quoteTags)
 
-  const images = extractImagesFromContent(transformedEmojisContent)
-  if (images && images.length) {
-    tags.push(...generateImetaTags(images))
-  }
+  tags.push(...generateImetaTags(transformedEmojisContent))
 
   tags.push(
     ...mentions
@@ -450,10 +446,7 @@ export function createHighlightDraftEvent(
   const tags = emojiTags.concat(hashtags.map((hashtag) => buildTTag(hashtag)))
 
   // imeta tags
-  const images = extractImagesFromContent(transformedEmojisContent)
-  if (images && images.length) {
-    tags.push(...generateImetaTags(images))
-  }
+  tags.push(...generateImetaTags(transformedEmojisContent))
 
   // q tags
   tags.push(...quoteTags)
@@ -654,10 +647,7 @@ export async function createPollDraftEvent(
   const tags = emojiTags.concat(hashtags.map((hashtag) => buildTTag(hashtag)))
 
   // imeta tags
-  const images = extractImagesFromContent(transformedEmojisContent)
-  if (images && images.length) {
-    tags.push(...generateImetaTags(images))
-  }
+  tags.push(...generateImetaTags(transformedEmojisContent))
 
   // q tags
   tags.push(...quoteTags)
@@ -797,13 +787,16 @@ export function createDmRelaysDraftEvent(relays: string[]): TDraftEvent {
   }
 }
 
-function generateImetaTags(imageUrls: string[]) {
-  return imageUrls
-    .map((imageUrl) => {
-      const tag = mediaUpload.getImetaTagByUrl(imageUrl)
-      return tag ?? null
-    })
-    .filter(Boolean) as string[][]
+/** The imeta tags of all media in the text that was uploaded or picked here. */
+function generateImetaTags(content: string) {
+  const urls = new Set([
+    // Ends at the extension, for links that run into other text.
+    ...(content.match(/https?:\/\/[^\s"']+\.(jpg|jpeg|png|gif|webp|heic)/gi) ?? []),
+    ...(content.match(URL_REGEX) ?? []).map(trimUnmatchedParenthesis)
+  ])
+  return Array.from(urls)
+    .map((url) => mediaUpload.getImetaTagByUrl(url))
+    .filter((tag) => !!tag)
 }
 
 async function extractRelatedEventIds(content: string, parentEvent?: Event) {
@@ -976,10 +969,6 @@ function extractHashtags(content: string) {
     }
   })
   return hashtags
-}
-
-function extractImagesFromContent(content: string) {
-  return content.match(/https?:\/\/[^\s"']+\.(jpg|jpeg|png|gif|webp|heic)/gi)
 }
 
 export function transformCustomEmojisInContent(content: string) {

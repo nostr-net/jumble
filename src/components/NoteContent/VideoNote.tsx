@@ -35,7 +35,7 @@ export default function VideoNote({ event, className }: { event: Event; classNam
         </div>
       )}
       {videoInfos.map((video) => (
-        <MediaPlayer src={video.url} pubkey={video.pubkey} key={video.url} dim={video.dim} />
+        <MediaPlayer src={video.url} pubkey={video.pubkey} key={video.url} imeta={video} />
       ))}
     </div>
   )

@@ -5,12 +5,13 @@ import { TEmoji } from '@/types'
 import { TPostDraftUnsigned } from '@/types/post-draft'
 import { Event } from 'nostr-tools'
 import { transformCustomEmojisInContent } from './draft-event'
+import { trimUnmatchedParenthesis } from './url'
 
 export function collectImetaTagsForUrls(text: string): Record<string, string[]> {
   const result: Record<string, string[]> = {}
   const matches = text.matchAll(URL_REGEX)
   for (const m of matches) {
-    const url = m[0]
+    const url = trimUnmatchedParenthesis(m[0])
     if (result[url]) continue
     const tag = mediaUpload.getImetaTagByUrl(url)
     if (tag) result[url] = tag
@@ -57,6 +58,8 @@ export function buildPreviewEvent(draft: TPostDraftUnsigned): Event | undefined 
   }
   const { content, emojiTags } = transformCustomEmojisInContent(text)
   const tags = [...emojiTags, ...Object.values(draft.imetaTags ?? {})]
+  // Previews must not load pictures the author marked as sensitive.
+  if (draft.isNsfw) tags.push(['content-warning', 'NSFW'])
   return {
     id: draft.id,
     pubkey: draft.pubkey,

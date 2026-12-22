@@ -1,8 +1,11 @@
 import { LINK_PREVIEW_SERVER } from '@/constants'
 import { BoundedMap } from '@/lib/bounded-map'
 import { proxyFetch } from '@/lib/proxy-fetch'
+import indexedDb from '@/services/indexed-db.service'
 import { TWebMetadata } from '@/types'
 import DataLoader from 'dataloader'
+
+const REFRESH_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 
 class WebService {
   static instance: WebService
@@ -29,6 +32,19 @@ class WebService {
   }
 
   private async fetchOne(url: string): Promise<TWebMetadata> {
+    const stored = await indexedDb.getWebMetadata(url).catch(() => undefined)
+    if (stored?.value && Date.now() - stored.addedAt < REFRESH_AFTER_MS) return stored.value
+
+    const metadata = await this.requestOne(url)
+    // Failures aren't stored, so the next session tries them again.
+    if (!metadata.title && !metadata.image) return stored?.value ?? metadata
+    indexedDb.putWebMetadata(url, metadata).catch((error) => {
+      console.warn('Failed to store link preview:', error)
+    })
+    return metadata
+  }
+
+  private async requestOne(url: string): Promise<TWebMetadata> {
     try {
       const res = await proxyFetch(`${LINK_PREVIEW_SERVER}/?url=${encodeURIComponent(url)}`, {
         headers: { accept: 'application/json' }

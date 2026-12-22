@@ -31,7 +31,8 @@ const bridge: TElectronBridge = {
       ipcRenderer.invoke(IPC_CHANNELS.subscribe, subId, url, filters, groupId),
     closeSub: (subId: string) => ipcRenderer.invoke(IPC_CHANNELS.closeSub, subId),
     drainSub: (subId: string) => ipcRenderer.invoke(IPC_CHANNELS.drainSub, subId),
-    auth: (url: string) => ipcRenderer.invoke(IPC_CHANNELS.auth, url),
+    auth: (url: string, operationId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.auth, url, operationId),
     close: (urls?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.close, urls),
     setAllowInsecure: (allow: boolean) => ipcRenderer.invoke(IPC_CHANNELS.setAllowInsecure, allow),
     setTrustedInsecureRelayUrls: (urls: string[]) =>

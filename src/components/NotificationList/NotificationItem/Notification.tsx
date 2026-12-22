@@ -179,7 +179,9 @@ export default function Notification({
               ))}
             <ContentPreview
               className={cn(
-                targetIsContext ? 'min-w-0 flex-1 truncate' : 'line-clamp-2',
+                targetIsContext
+                  ? 'min-w-0 flex-1 truncate'
+                  : 'line-clamp-2 [--media-thumbnail-size:3rem]',
                 !unread && 'text-muted-foreground'
               )}
               event={targetEvent}

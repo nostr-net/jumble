@@ -2,7 +2,6 @@ import { supportsDirectMessages } from '@/lib/platform-capabilities'
 import BookmarkPage from '@/pages/primary/BookmarkPage'
 import DmPage from '@/pages/primary/DmPage'
 import FollowingPage from '@/pages/primary/FollowingPage'
-import LongFormEditorPage from '@/pages/primary/LongFormEditorPage'
 import MePage from '@/pages/primary/MePage'
 import NoteListPage from '@/pages/primary/NoteListPage'
 import NotificationListPage from '@/pages/primary/NotificationListPage'
@@ -12,6 +11,9 @@ import SearchPage from '@/pages/primary/SearchPage'
 import SettingsPage from '@/pages/primary/SettingsPage'
 import { TPageRef } from '@/types'
 import { createRef } from 'react'
+import { lazyPage } from './lazy-page'
+
+const LongFormEditorPage = lazyPage(() => import('@/pages/primary/LongFormEditorPage'))
 
 const PRIMARY_ROUTE_CONFIGS = (
   [

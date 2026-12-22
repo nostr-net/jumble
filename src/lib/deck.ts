@@ -1,3 +1,5 @@
+import { parseListAddress } from '@/lib/feed-source'
+import { isValidPubkey } from '@/lib/pubkey'
 import { randomId } from '@/lib/utils'
 import { TDeck, TDeckColumn, TDeckState, TFeedInfo } from '@/types'
 
@@ -10,7 +12,9 @@ function isNonEmptyString(value: unknown): value is string {
 
 /** Returns null, which shows the feed picker, unless the feed can actually be opened. */
 function normalizeFeedInfo(value: unknown): TFeedInfo {
-  const { feedType, id, name, hashtag } = (value ?? {}) as TUntrusted<NonNullable<TFeedInfo>>
+  const { feedType, id, name, hashtag, pubkeys } = (value ?? {}) as TUntrusted<
+    NonNullable<TFeedInfo>
+  >
   switch (feedType) {
     case 'following':
     case 'pinned':
@@ -21,6 +25,17 @@ function normalizeFeedInfo(value: unknown): TFeedInfo {
       return isNonEmptyString(name) ? { feedType, id, name } : { feedType, id }
     case 'hashtag':
       return isNonEmptyString(hashtag) ? { feedType, hashtag } : null
+    case 'people': {
+      const valid = Array.isArray(pubkeys)
+        ? pubkeys.filter(
+            (pubkey): pubkey is string => typeof pubkey === 'string' && isValidPubkey(pubkey)
+          )
+        : []
+      return valid.length ? { feedType, pubkeys: Array.from(new Set(valid)) } : null
+    }
+    case 'list':
+      if (!isNonEmptyString(id) || !parseListAddress(id)) return null
+      return isNonEmptyString(name) ? { feedType, id, name } : { feedType, id }
     default:
       return null
   }

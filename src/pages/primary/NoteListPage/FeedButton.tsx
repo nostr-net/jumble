@@ -1,14 +1,26 @@
 import FeedSwitcher from '@/components/FeedSwitcher'
 import RelayIcon from '@/components/RelayIcon'
+import { SimpleUsername } from '@/components/Username'
 import { Modal, ModalContent } from '@/components/ui/modal'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { COMMUNITY_RELAY_SETS, COMMUNITY_RELAYS, IS_COMMUNITY_MODE } from '@/constants'
+import { parseListAddress } from '@/lib/feed-source'
 import { simplifyUrl } from '@/lib/url'
 import { cn } from '@/lib/utils'
 import { useFavoriteRelays } from '@/providers/FavoriteRelaysProvider'
 import { useFeed } from '@/providers/FeedProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
-import { ChevronDown, FolderClosed, Hash, Server, Star, UsersRound } from 'lucide-react'
+import {
+  ChevronDown,
+  FolderClosed,
+  Hash,
+  List,
+  Server,
+  Star,
+  UserRound,
+  UsersRound
+} from 'lucide-react'
+import { kinds } from 'nostr-tools'
 import { forwardRef, HTMLAttributes, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -69,6 +81,15 @@ export default function FeedButton({
   )
 }
 
+function PersonTitle({ pubkey, suffix }: { pubkey: string; suffix?: string }) {
+  return (
+    <div className="flex items-center gap-1">
+      <SimpleUsername userId={pubkey} className="truncate" skeletonClassName="h-4" />
+      {suffix && <span className="shrink-0">{suffix}</span>}
+    </div>
+  )
+}
+
 const FeedSwitcherTrigger = forwardRef<
   HTMLDivElement,
   HTMLAttributes<HTMLDivElement> & { compact?: boolean }
@@ -92,6 +113,18 @@ const FeedSwitcherTrigger = forwardRef<
     if (feedInfo?.feedType === 'hashtag') {
       return `#${feedInfo.hashtag ?? ''}`
     }
+    if (feedInfo?.feedType === 'people' && feedInfo.pubkeys?.length) {
+      const [first, ...others] = feedInfo.pubkeys
+      return <PersonTitle pubkey={first} suffix={others.length ? `+${others.length}` : undefined} />
+    }
+    if (feedInfo?.feedType === 'list' && feedInfo.id) {
+      const address = parseListAddress(feedInfo.id)
+      return address?.kind === kinds.Contacts ? (
+        <PersonTitle pubkey={address.pubkey} suffix={`· ${t('Following')}`} />
+      ) : (
+        feedInfo.name || address?.identifier
+      )
+    }
     if (relayUrls.length === 0) {
       return t('Choose a feed')
     }
@@ -101,7 +134,7 @@ const FeedSwitcherTrigger = forwardRef<
     if (feedInfo?.feedType === 'relays') {
       return feedInfo.name ?? activeRelaySet?.name ?? activeRelaySet?.id
     }
-  }, [feedInfo, activeRelaySet])
+  }, [feedInfo, activeRelaySet, relayUrls, t])
 
   const icon = useMemo(() => {
     if (feedInfo?.feedType === 'relay' && feedInfo.id) {
@@ -113,6 +146,9 @@ const FeedSwitcherTrigger = forwardRef<
         return <UsersRound className={compact ? 'size-3.5!' : ''} />
       if (feedInfo?.feedType === 'pinned') return <Star className={compact ? 'size-3.5!' : ''} />
       if (feedInfo?.feedType === 'hashtag') return <Hash className={compact ? 'size-3.5!' : ''} />
+      if (feedInfo?.feedType === 'people')
+        return <UserRound className={compact ? 'size-3.5!' : ''} />
+      if (feedInfo?.feedType === 'list') return <List className={compact ? 'size-3.5!' : ''} />
       if (feedInfo?.feedType === 'relays')
         return <FolderClosed className={compact ? 'size-3.5!' : ''} />
       return <Server className={compact ? 'size-3.5!' : ''} />

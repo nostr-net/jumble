@@ -24,6 +24,7 @@ import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import { useDeletedEvent } from '@/providers/DeletedEventProvider'
 import { useMuteList } from '@/providers/MuteListProvider'
 import { useNostr } from '@/providers/NostrProvider'
+import { getScrollBehavior } from '@/lib/motion'
 import { usePageActive } from '@/providers/PageActiveProvider'
 import { useScrollArea } from '@/providers/ScrollAreaProvider'
 import { useUserTrust } from '@/providers/UserTrustProvider'
@@ -153,6 +154,8 @@ const NoteList = forwardRef<
     hideReplies?: boolean
     hideSpam?: boolean
     trustScoreThreshold?: number
+    /** Called when the user refreshes, by button or by pulling. */
+    onRefresh?: () => void
     areAlgoRelays?: boolean
     showRelayCloseReason?: boolean
     pinnedEventIds?: string[]
@@ -176,6 +179,7 @@ const NoteList = forwardRef<
       pinnedEventIds,
       filterFn,
       showNewNotesDirectly = false,
+      onRefresh,
       onFilteredCountChange
     },
     ref
@@ -501,18 +505,19 @@ const NoteList = forwardRef<
 
     const scrollToTop = (behavior: ScrollBehavior = 'instant') => {
       setTimeout(() => {
-        topRef.current?.scrollIntoView({ behavior, block: 'start' })
+        topRef.current?.scrollIntoView({ behavior: getScrollBehavior(behavior), block: 'start' })
       }, 20)
     }
 
     const refresh = () => {
+      onRefresh?.()
       scrollToTop()
       setTimeout(() => {
         setRefreshCount((count) => count + 1)
       }, 500)
     }
 
-    useImperativeHandle(ref, () => ({ scrollToTop, refresh }), [])
+    useImperativeHandle(ref, () => ({ scrollToTop, refresh }), [onRefresh])
 
     useEffect(() => {
       feedGenerationRef.current++

@@ -184,6 +184,14 @@ export function isLocalNetworkUrl(urlString: string): boolean {
   }
 }
 
+/** Drops the closing parenthesis of a URL matched inside parentheses. */
+export function trimUnmatchedParenthesis(url: string) {
+  if (!url.endsWith(')')) return url
+  const opening = (url.match(/\(/g) || []).length
+  const closing = (url.match(/\)/g) || []).length
+  return closing > opening ? url.slice(0, -1) : url
+}
+
 const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.jxl', '.heic', '.svg']
 
 export function isImage(url: string) {
