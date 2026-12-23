@@ -26,6 +26,8 @@ export function getSafeExternalUrl(url: string): string | null {
 }
 
 export function isInsecureUrl(url: string): boolean {
+  // By far the most common case, and called for every image: skip the parsing.
+  if (/^(?:https|wss):/i.test(url)) return false
   // Consider .onion URLs as secure (accessed over Tor, no mixed-content concern)
   if (isOnionUrl(url)) {
     return false

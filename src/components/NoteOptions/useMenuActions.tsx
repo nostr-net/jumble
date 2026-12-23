@@ -59,7 +59,7 @@ export interface MenuAction {
   subMenu?: SubMenuAction[]
 }
 
-interface UseMenuActionsProps {
+export interface TMenuActionsProps {
   event: Event
   menuTriggerRef: RefObject<HTMLButtonElement | null>
   closeDrawer: () => void
@@ -77,7 +77,7 @@ export function useMenuActions({
   setIsRawEventDialogOpen,
   setIsReportDialogOpen,
   isSmallScreen
-}: UseMenuActionsProps) {
+}: TMenuActionsProps) {
   const { t } = useTranslation()
   const { push } = useSecondaryPage()
   const { pubkey, attemptDelete, bookmarkListEvent, checkLogin } = useNostr()

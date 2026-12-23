@@ -47,6 +47,7 @@ export const createSharedConfig = (mode: string, base: string, native = false): 
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
+        'react-i18next': path.resolve(import.meta.dirname, './src/i18n/react-i18next.ts'),
         ...(native
           ? {}
           : Object.fromEntries(

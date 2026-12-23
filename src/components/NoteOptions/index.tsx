@@ -1,3 +1,4 @@
+import { useMountOnOpen } from '@/hooks/useMountOnOpen'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { Ellipsis } from 'lucide-react'
 import { Event } from 'nostr-tools'
@@ -7,7 +8,7 @@ import { DesktopMenu } from './DesktopMenu'
 import { MobileMenu } from './MobileMenu'
 import RawEventDialog from './RawEventDialog'
 import ReportDialog from './ReportDialog'
-import { SubMenuAction, useMenuActions } from './useMenuActions'
+import { SubMenuAction, TMenuActionsProps } from './useMenuActions'
 
 export default function NoteOptions({ event, className }: { event: Event; className?: string }) {
   const { t } = useTranslation()
@@ -19,6 +20,8 @@ export default function NoteOptions({ event, className }: { event: Event; classN
   const [showSubMenu, setShowSubMenu] = useState(false)
   const [activeSubMenu, setActiveSubMenu] = useState<SubMenuAction[]>([])
   const [subMenuTitle, setSubMenuTitle] = useState('')
+  const mountRawEventDialog = useMountOnOpen(isRawEventDialogOpen)
+  const mountReportDialog = useMountOnOpen(isReportDialogOpen)
 
   const closeDrawer = () => {
     setIsDrawerOpen(false)
@@ -35,7 +38,7 @@ export default function NoteOptions({ event, className }: { event: Event; classN
     setShowSubMenu(true)
   }
 
-  const menuActions = useMenuActions({
+  const actionProps: TMenuActionsProps = {
     event,
     menuTriggerRef,
     closeDrawer,
@@ -43,7 +46,7 @@ export default function NoteOptions({ event, className }: { event: Event; classN
     setIsRawEventDialogOpen,
     setIsReportDialogOpen,
     isSmallScreen
-  })
+  }
 
   const trigger = (
     <button
@@ -61,7 +64,7 @@ export default function NoteOptions({ event, className }: { event: Event; classN
     <div className={className}>
       {isSmallScreen ? (
         <MobileMenu
-          menuActions={menuActions}
+          actionProps={actionProps}
           trigger={trigger}
           isDrawerOpen={isDrawerOpen}
           setIsDrawerOpen={setIsDrawerOpen}
@@ -72,19 +75,23 @@ export default function NoteOptions({ event, className }: { event: Event; classN
           goBackToMainMenu={goBackToMainMenu}
         />
       ) : (
-        <DesktopMenu menuActions={menuActions} trigger={trigger} />
+        <DesktopMenu actionProps={actionProps} trigger={trigger} />
       )}
 
-      <RawEventDialog
-        event={event}
-        isOpen={isRawEventDialogOpen}
-        onClose={() => setIsRawEventDialogOpen(false)}
-      />
-      <ReportDialog
-        event={event}
-        isOpen={isReportDialogOpen}
-        closeDialog={() => setIsReportDialogOpen(false)}
-      />
+      {mountRawEventDialog && (
+        <RawEventDialog
+          event={event}
+          isOpen={isRawEventDialogOpen}
+          onClose={() => setIsRawEventDialogOpen(false)}
+        />
+      )}
+      {mountReportDialog && (
+        <ReportDialog
+          event={event}
+          isOpen={isReportDialogOpen}
+          closeDialog={() => setIsReportDialogOpen(false)}
+        />
+      )}
     </div>
   )
 }

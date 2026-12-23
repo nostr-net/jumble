@@ -1,4 +1,5 @@
 import { LONG_PRESS_THRESHOLD } from '@/constants'
+import { useMountOnOpen } from '@/hooks/useMountOnOpen'
 import { useStuffStatsById } from '@/hooks/useStuffStatsById'
 import { useStuff } from '@/hooks/useStuff'
 import { getEventAuthorPubkey } from '@/lib/event'
@@ -24,6 +25,7 @@ export default function ZapButton({ stuff }: { stuff: Event | string }) {
   const { defaultZapSats, defaultZapComment, quickZap } = useZap()
   const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null)
   const [openZapDialog, setOpenZapDialog] = useState(false)
+  const mountZapDialog = useMountOnOpen(openZapDialog)
   const [zapping, setZapping] = useState(false)
   const { zapAmount, hasZapped } = useMemo(() => {
     return {
@@ -155,7 +157,7 @@ export default function ZapButton({ stuff }: { stuff: Event | string }) {
         )}
         {!!zapAmount && <div className="text-sm">{formatAmount(zapAmount)}</div>}
       </button>
-      {event && (
+      {event && mountZapDialog && (
         <ZapDialog
           open={openZapDialog}
           setOpen={(open) => {

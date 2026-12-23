@@ -2,10 +2,10 @@ import { Button } from '@/components/ui/button'
 import { Modal, ModalContent } from '@/components/ui/modal'
 import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { MenuAction, SubMenuAction } from './useMenuActions'
+import { SubMenuAction, TMenuActionsProps, useMenuActions } from './useMenuActions'
 
 interface MobileMenuProps {
-  menuActions: MenuAction[]
+  actionProps: TMenuActionsProps
   trigger: React.ReactNode
   isDrawerOpen: boolean
   setIsDrawerOpen: (open: boolean) => void
@@ -17,7 +17,7 @@ interface MobileMenuProps {
 }
 
 export function MobileMenu({
-  menuActions,
+  actionProps,
   trigger,
   isDrawerOpen,
   setIsDrawerOpen,
@@ -41,20 +41,7 @@ export function MobileMenu({
         <ModalContent title={subMenuTitle || t('Options')} className="max-h-[80dvh]">
           <div className="overflow-y-auto overscroll-contain py-2">
             {!showSubMenu ? (
-              menuActions.map((action, index) => {
-                const Icon = action.icon
-                return (
-                  <Button
-                    key={index}
-                    onClick={action.onClick}
-                    className={`w-full justify-start gap-4 p-6 text-lg [&_svg]:size-5 ${action.className || ''}`}
-                    variant="ghost"
-                  >
-                    <Icon />
-                    {action.label}
-                  </Button>
-                )
-              })
+              <MobileMenuItems {...actionProps} />
             ) : (
               <>
                 <Button
@@ -83,4 +70,24 @@ export function MobileMenu({
       </Modal>
     </>
   )
+}
+
+/** Only rendered while the menu is open: every note has a menu, and few are opened. */
+function MobileMenuItems(actionProps: TMenuActionsProps) {
+  const menuActions = useMenuActions(actionProps)
+
+  return menuActions.map((action, index) => {
+    const Icon = action.icon
+    return (
+      <Button
+        key={index}
+        onClick={action.onClick}
+        className={`w-full justify-start gap-4 p-6 text-lg [&_svg]:size-5 ${action.className || ''}`}
+        variant="ghost"
+      >
+        <Icon />
+        {action.label}
+      </Button>
+    )
+  })
 }

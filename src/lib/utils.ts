@@ -10,6 +10,7 @@ import {
 import { clsx, type ClassValue } from 'clsx'
 import { franc } from 'franc-min'
 import type { MouseEvent } from 'react'
+import { BoundedMap } from './bounded-map'
 import { twMerge } from 'tailwind-merge'
 
 export function cn(...inputs: ClassValue[]) {
@@ -113,10 +114,22 @@ export function isDevEnv() {
   return process.env.NODE_ENV === 'development'
 }
 
+// Notes ask again every time they are scrolled into view.
+const detectedLanguages = new BoundedMap<string, string | null>({ maxSize: 2000 })
+
 export function detectLanguage(text?: string): string | null {
   if (!text) {
     return null
   }
+  let language = detectedLanguages.get(text)
+  if (language === undefined) {
+    language = detectLanguageUncached(text)
+    detectedLanguages.set(text, language)
+  }
+  return language
+}
+
+function detectLanguageUncached(text: string): string | null {
   const cleanText = text
     .replace(URL_REGEX, '')
     .replace(WS_URL_REGEX, '')

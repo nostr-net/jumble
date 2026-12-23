@@ -1,3 +1,4 @@
+import { useMountOnOpen } from '@/hooks/useMountOnOpen'
 import { lazyComponent } from '@/lib/lazy-component'
 import { Loader } from 'lucide-react'
 import { ComponentProps, ReactNode, useEffect, useState } from 'react'
@@ -31,12 +32,7 @@ export function preloadPostEditor() {
 }
 
 export default function PostEditor(props: TEditorProps) {
-  const [wasOpened, setWasOpened] = useState(props.open)
-  if (props.open && !wasOpened) setWasOpened(true)
-  // Stays mounted once opened, so closing can animate.
-  if (!wasOpened) return null
-
-  return <LazyEditor {...props} />
+  return useMountOnOpen(props.open) ? <LazyEditor {...props} /> : null
 }
 
 function EditorLoading(props: TEditorProps) {

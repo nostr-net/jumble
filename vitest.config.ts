@@ -11,6 +11,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+      'react-i18next': path.resolve(import.meta.dirname, './src/i18n/react-i18next.ts'),
       ...Object.fromEntries(
         ['core', 'app', 'local-notifications'].map((name) => [
           `@capacitor/${name}`,

@@ -157,7 +157,7 @@ Do not modify or remove existing keys.
 At the trial stage, you can skip translation first. After the feature is completed and confirmed satisfactory, you can add translation content later.
 
 - Translation files located in `src/i18n/locales/`
-- Using `react-i18next` for internationalization
+- Using `react-i18next` for internationalization. For speed, the builds replace it with `src/i18n/react-i18next.ts`, which only provides `useTranslation()` without arguments
 - Supported languages: ar, de, en, es, fa, fr, hi, hu, it, ja, ko, pl, pt-BR, pt-PT, ru, th, tr, zh, zh-TW
 
 #### Adding New Language
