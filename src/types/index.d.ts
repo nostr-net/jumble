@@ -126,7 +126,18 @@ export type TAccount = {
 
 export type TAccountPointer = Pick<TAccount, 'pubkey' | 'signerType'>
 
-export type TFeedType = 'following' | 'pinned' | 'relays' | 'relay' | 'hashtag' | 'people' | 'list'
+export type TFeedType =
+  'following' | 'pinned' | 'relays' | 'relay' | 'hashtag' | 'people' | 'list' | 'filter'
+/**
+ * Posts that match every group in use, by any one of its entries. Lists stand for the
+ * people on them, so they belong to the same group as `pubkeys`.
+ */
+export type TFeedFilter = {
+  hashtags: string[]
+  pubkeys: string[]
+  lists: { id: string; name?: string }[]
+  relays: string[]
+}
 export type TFeedInfo = {
   feedType: TFeedType
   /** Relay URL, relay set id, or the naddr of a list of people. */
@@ -134,6 +145,8 @@ export type TFeedInfo = {
   name?: string
   hashtag?: string
   pubkeys?: string[]
+  /** A combination no other feed type can express. */
+  filter?: TFeedFilter
 } | null
 
 export type TLayoutMode = 'single' | 'double' | 'deck'

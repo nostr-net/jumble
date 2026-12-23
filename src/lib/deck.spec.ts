@@ -45,6 +45,8 @@ describe('normalizeDeckState', () => {
   })
 
   it.each([
+    { feedType: 'filter' },
+    { feedType: 'filter', filter: { hashtags: [1] } },
     { feedType: 'people' },
     { feedType: 'people', pubkeys: ['x'] },
     { feedType: 'list', id: 'naddr1broken' },

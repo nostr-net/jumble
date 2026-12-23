@@ -1,7 +1,10 @@
 import ClickableCard from '@/components/ClickableCard'
+import { FullscreenContext, fullscreenNoteAtom } from '@/components/FullscreenNote/state'
 import { isElectron, isNative } from '@/lib/platform'
+import { expectSecondClick } from '@/lib/second-click'
 import { useSecondaryPage } from '@/PageManager'
-import type { ComponentPropsWithoutRef, MouseEvent } from 'react'
+import { useSetAtom } from 'jotai'
+import { useContext, type ComponentPropsWithoutRef, type MouseEvent } from 'react'
 
 type NavigableCardProps = Omit<
   ComponentPropsWithoutRef<typeof ClickableCard>,
@@ -11,13 +14,10 @@ type NavigableCardProps = Omit<
   onNavigate?: () => void
 }
 
-export default function NavigableCard({
-  to,
-  onClick,
-  onNavigate,
-  ...props
-}: NavigableCardProps) {
+export default function NavigableCard({ to, onClick, onNavigate, ...props }: NavigableCardProps) {
   const { push } = useSecondaryPage()
+  const isFullscreen = useContext(FullscreenContext)
+  const setFullscreenNote = useSetAtom(fullscreenNoteAtom)
   const newTabPath = !isElectron() && !isNative() ? to : undefined
 
   const openInNewTab = (event: MouseEvent, path: string) => {
@@ -46,6 +46,10 @@ export default function NavigableCard({
         onNavigate?.()
         if (onClick) onClick(event)
         else if (to) push(to)
+        // Open the note right away; a double click then expands it.
+        if (to?.startsWith('/notes/') && !isFullscreen) {
+          expectSecondClick(event, () => setFullscreenNote(to))
+        }
       }}
       onMouseDown={
         newTabPath

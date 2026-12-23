@@ -60,6 +60,7 @@ const UserAggregationList = forwardRef<
     showRelayCloseReason?: boolean
     isPubkeyFeed?: boolean
     trustScoreThreshold?: number
+    onlyFromRelays?: boolean
     /** Called when the user refreshes, by button or by pulling. */
     onRefresh?: () => void
   }
@@ -73,6 +74,7 @@ const UserAggregationList = forwardRef<
       showRelayCloseReason = false,
       isPubkeyFeed = false,
       trustScoreThreshold,
+      onlyFromRelays = false,
       onRefresh
     },
     ref
@@ -160,7 +162,7 @@ const UserAggregationList = forwardRef<
 
         const since = sinceRef.current
 
-        if (isPubkeyFeed) {
+        if (isPubkeyFeed && !onlyFromRelays) {
           const storedEvents = await client.getEventsFromIndexed({
             authors: subRequests.flatMap(({ filter }) => filter.authors ?? []),
             kinds: showKinds ?? [],

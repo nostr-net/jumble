@@ -1,5 +1,6 @@
 import { getScrollBehavior } from '@/lib/motion'
 import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
+import { FullscreenContext } from '@/components/FullscreenNote/state'
 import ScrollToTopButton from '@/components/ScrollToTopButton'
 import { ThreeSectionTitlebar, Titlebar } from '@/components/Titlebar'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,7 @@ import { ScrollAreaProvider } from '@/providers/ScrollAreaProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
 import { useUserPreferences } from '@/providers/UserPreferencesProvider'
 import { ChevronLeft } from 'lucide-react'
-import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useContext, useImperativeHandle, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const SecondaryPageLayout = forwardRef(
@@ -46,7 +47,8 @@ const SecondaryPageLayout = forwardRef(
     const scrollAreaRef = useRef<HTMLDivElement>(null)
     const { enableSingleColumnLayout } = useUserPreferences()
     const { currentIndex } = useSecondaryPage()
-    const windowScroll = enableSingleColumnLayout && !forceScrollArea
+    const isFullscreen = useContext(FullscreenContext)
+    const windowScroll = enableSingleColumnLayout && !forceScrollArea && !isFullscreen
     usePageScrollRestoration({
       active: currentIndex === index,
       windowScroll,

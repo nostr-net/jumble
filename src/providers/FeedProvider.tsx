@@ -1,8 +1,8 @@
 import { IS_COMMUNITY_MODE, COMMUNITY_RELAY_SETS, COMMUNITY_RELAYS } from '@/constants'
-import { isSameFeed } from '@/lib/feed-source'
+import { isSameFeed, normalizeFeedFilter } from '@/lib/feed-source'
 import { isWebsocketUrl, normalizeUrl } from '@/lib/url'
 import storage from '@/services/local-storage.service'
-import { TFeedInfo, TFeedType } from '@/types'
+import { TFeedFilter, TFeedInfo, TFeedType } from '@/types'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useFavoriteRelays } from './FavoriteRelaysProvider'
 import { useNostr } from './NostrProvider'
@@ -15,6 +15,7 @@ type TSwitchFeedOptions = {
   pubkeys?: string[]
   listId?: string
   name?: string
+  filter?: TFeedFilter
 }
 
 type TFeedContext = {
@@ -22,6 +23,7 @@ type TFeedContext = {
   relayUrls: string[]
   isReady: boolean
   switchFeed: (feedType: TFeedType | null, options?: TSwitchFeedOptions) => void
+  switchToFeed: (feedInfo: NonNullable<TFeedInfo>) => void
 }
 
 type TFeedScope = {
@@ -138,6 +140,11 @@ export function FeedProvider({
         applyFeed({ feedType, id: options.listId, name: options.name }, [], restoring)
         return
       }
+      const filter = feedType === 'filter' ? normalizeFeedFilter(options.filter) : null
+      if (filter) {
+        applyFeed({ feedType, filter }, filter.relays, restoring)
+        return
+      }
       setIsReady(true)
     },
     [applyFeed, clearFeed, isScoped, relaySets]
@@ -167,20 +174,29 @@ export function FeedProvider({
     [openFeed]
   )
 
-  const restoreFeed = (feedInfo: NonNullable<TFeedInfo>) =>
-    openFeed(
-      feedInfo.feedType,
-      {
-        activeRelaySetId: feedInfo.id,
-        relay: feedInfo.id,
-        hashtag: feedInfo.hashtag,
-        pubkeys: feedInfo.pubkeys,
-        listId: feedInfo.id,
-        name: feedInfo.name,
-        pubkey
-      },
-      true
-    )
+  const openFeedInfo = useCallback(
+    (feedInfo: NonNullable<TFeedInfo>, restoring: boolean) =>
+      openFeed(
+        feedInfo.feedType,
+        {
+          activeRelaySetId: feedInfo.id,
+          relay: feedInfo.id,
+          hashtag: feedInfo.hashtag,
+          pubkeys: feedInfo.pubkeys,
+          listId: feedInfo.id,
+          name: feedInfo.name,
+          filter: feedInfo.filter,
+          pubkey
+        },
+        restoring
+      ),
+    [openFeed, pubkey]
+  )
+
+  const switchToFeed = useCallback(
+    (feedInfo: NonNullable<TFeedInfo>) => openFeedInfo(feedInfo, false),
+    [openFeedInfo]
+  )
 
   useEffect(() => {
     if (!isInitialized) return
@@ -210,14 +226,14 @@ export function FeedProvider({
       }
     }
 
-    if (feedInfo) restoreFeed(feedInfo)
+    if (feedInfo) openFeedInfo(feedInfo, true)
     else openFeed(null, {}, true)
   }, [pubkey, isInitialized, isScoped])
 
   // Another tab can change the feed of a column that is already open here.
   useEffect(() => {
     if (!isInitialized || !scopeFeedInfo) return
-    if (!isSameFeed(feedInfoRef.current, scopeFeedInfo)) restoreFeed(scopeFeedInfo)
+    if (!isSameFeed(feedInfoRef.current, scopeFeedInfo)) openFeedInfo(scopeFeedInfo, true)
   }, [scopeFeedInfo])
 
   const value = useMemo(
@@ -225,9 +241,10 @@ export function FeedProvider({
       feedInfo,
       relayUrls,
       isReady,
-      switchFeed
+      switchFeed,
+      switchToFeed
     }),
-    [feedInfo, relayUrls, isReady, switchFeed]
+    [feedInfo, relayUrls, isReady, switchFeed, switchToFeed]
   )
 
   return <FeedContext.Provider value={value}>{children}</FeedContext.Provider>

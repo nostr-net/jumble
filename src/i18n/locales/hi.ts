@@ -1360,6 +1360,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'लोड नहीं हो सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble अपडेट हो गया है। जारी रखने के लिए सभी खुले Jumble टैब रीलोड करें।'
+      'Jumble अपडेट हो गया है। जारी रखने के लिए सभी खुले Jumble टैब रीलोड करें।',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'नाम, npub, #हैशटैग, सूची का पता या रिले URL',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'इनमें से किसी भी हैशटैग वाली, किसी भी व्यक्ति की, किसी भी रिले पर मौजूद पोस्ट दिखाता है।',
+    'Full screen': 'पूर्ण स्क्रीन',
+    'Exit full screen': 'पूर्ण स्क्रीन से बाहर निकलें'
   }
 }

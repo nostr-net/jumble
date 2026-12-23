@@ -154,6 +154,7 @@ const NoteList = forwardRef<
     hideReplies?: boolean
     hideSpam?: boolean
     trustScoreThreshold?: number
+    onlyFromRelays?: boolean
     /** Called when the user refreshes, by button or by pulling. */
     onRefresh?: () => void
     areAlgoRelays?: boolean
@@ -179,6 +180,7 @@ const NoteList = forwardRef<
       pinnedEventIds,
       filterFn,
       showNewNotesDirectly = false,
+      onlyFromRelays = false,
       onRefresh,
       onFilteredCountChange
     },
@@ -637,6 +639,7 @@ const NoteList = forwardRef<
         // by the algorithm, so neither reads the local store.
         const canReadLocalStore =
           !areAlgoRelays &&
+          !onlyFromRelays &&
           !hasSearchFilter &&
           subRequests.every(({ filter }) => isSelectiveFeedFilter(filter))
 

@@ -24,6 +24,7 @@ import DeckColumns from './components/Deck'
 import DeckControls from './components/Deck/DeckControls'
 import DraftBox from './components/DraftBox'
 import DraftEditorHost from './components/DraftBox/DraftEditorHost'
+import FullscreenNote from './components/FullscreenNote'
 import NewPost from './components/NewPost'
 import TooManyRelaysAlertDialog from './components/TooManyRelaysAlertDialog'
 import { isElectron, isNative } from './lib/platform'
@@ -588,6 +589,7 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                 isSmallScreen && bottomBarHidden && 'hidden'
               )}
             />
+            <FullscreenNote />
             <DraftBox />
             <DraftEditorHost />
             <NewPost />
@@ -602,15 +604,25 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
  * Gives one deck column its own in-memory secondary-page stack. Note clicks,
  * SecondaryPageLinks and back buttons inside the column act on this stack only;
  * it never touches window.history.
+ *
+ * With `initialUrl` the stack starts at that page, and going back from it calls `onExit`.
  */
 export function ColumnStackHost({
   children,
-  maxStackSize = 5
+  maxStackSize = 5,
+  initialUrl,
+  onExit
 }: {
   children: ReactNode
   maxStackSize?: number
+  initialUrl?: string
+  onExit?: () => void
 }) {
-  const [stack, setStack] = useState<TStackItem[]>([])
+  const [stack, setStack] = useState<TStackItem[]>(() =>
+    initialUrl ? pushNewPageToStack([], initialUrl, maxStackSize).newStack : []
+  )
+  const stackSizeRef = useRef(stack.length)
+  stackSizeRef.current = stack.length
 
   const push = useCallback(
     (url: string) => {
@@ -629,6 +641,10 @@ export function ColumnStackHost({
   )
 
   const pop = useCallback(() => {
+    if (onExit && stackSizeRef.current <= 1) {
+      onExit()
+      return
+    }
     setStack((prevStack) => {
       const newStack = prevStack.slice(0, -1)
       const topItem = newStack[newStack.length - 1]
@@ -647,7 +663,7 @@ export function ColumnStackHost({
       }
       return newStack
     })
-  }, [])
+  }, [onExit])
 
   const currentIndex = stack.length ? stack[stack.length - 1].index : 0
   const secondaryPageContextValue = useMemo(

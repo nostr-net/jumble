@@ -1378,6 +1378,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'Nie udało się wczytać. Sprawdź połączenie i spróbuj ponownie.',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble został zaktualizowany. Odśwież wszystkie otwarte karty Jumble, aby kontynuować.'
+      'Jumble został zaktualizowany. Odśwież wszystkie otwarte karty Jumble, aby kontynuować.',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'Nazwa, npub, #hashtag, adres listy lub URL transmitera',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'Pokazuje wpisy z dowolnym z hashtagów, od dowolnej z osób, na dowolnym z transmiterów.',
+    'Full screen': 'Pełny ekran',
+    'Exit full screen': 'Zamknij pełny ekran'
   }
 }

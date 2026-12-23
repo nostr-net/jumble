@@ -1,6 +1,13 @@
 import { nip19 } from 'nostr-tools'
 import { describe, expect, it } from 'vitest'
-import { getFollowListAddress, parseFeedSource, parseListAddress } from './feed-source'
+import {
+  getFeedFilter,
+  getFeedInfoFromFilter,
+  getFollowListAddress,
+  normalizeFeedFilter,
+  parseFeedSource,
+  parseListAddress
+} from './feed-source'
 
 const alice = 'a'.repeat(64)
 const bob = 'b'.repeat(64)
@@ -21,7 +28,21 @@ describe('parseFeedSource', () => {
   it('recognizes lists of people, but no other addresses', () => {
     expect(parseFeedSource(`nostr:${list}`)).toMatchObject({ listId: list, pubkeys: [] })
     const article = nip19.naddrEncode({ kind: 30023, pubkey: alice, identifier: 'x' })
-    expect(parseFeedSource(article)).toEqual({ pubkeys: [], listId: undefined, query: '' })
+    expect(parseFeedSource(article)).toEqual({
+      hashtags: [],
+      pubkeys: [],
+      listId: undefined,
+      query: ''
+    })
+  })
+
+  it('takes several hashtags, also next to a person', () => {
+    expect(parseFeedSource('#memes #Meme,#memestr #memes')).toMatchObject({
+      hashtags: ['memes', 'meme', 'memestr'],
+      query: ''
+    })
+    expect(parseFeedSource(`#gm ${npub}`)).toMatchObject({ hashtags: ['gm'], pubkeys: [alice] })
+    expect(parseFeedSource(`https://njump.me/${npub}#top`).hashtags).toEqual([])
   })
 
   it.each([
@@ -55,6 +76,39 @@ describe('parseFeedSource', () => {
 
   it.each(['wss://', 'wss://relay example', ''])('does not throw on %j', (input) => {
     expect(parseFeedSource(input).relayUrl).toBeUndefined()
+  })
+})
+
+describe('feed filters', () => {
+  const empty = { hashtags: [], pubkeys: [], lists: [], relays: [] }
+  const relay = 'wss://relay.example/'
+
+  it.each([
+    [{ ...empty, hashtags: ['a'] }, 'hashtag'],
+    [{ ...empty, pubkeys: [alice, bob] }, 'people'],
+    [{ ...empty, lists: [{ id: list, name: 'Friends' }] }, 'list'],
+    [{ ...empty, relays: [relay] }, 'relay'],
+    [{ ...empty, hashtags: ['a', 'b'] }, 'filter'],
+    [{ ...empty, hashtags: ['a'], relays: [relay] }, 'filter'],
+    [{ ...empty, pubkeys: [alice], lists: [{ id: list }] }, 'filter']
+  ])('turns %j into a %s feed and back', (filter, feedType) => {
+    const feedInfo = getFeedInfoFromFilter(filter)
+    expect(feedInfo?.feedType).toBe(feedType)
+    expect(getFeedFilter(feedInfo)).toEqual(filter)
+  })
+
+  it('repairs a stored filter and rejects one with nothing usable', () => {
+    expect(
+      normalizeFeedFilter({
+        hashtags: ['#Memes', 'memes', 1, ''],
+        pubkeys: [alice, 'x', null],
+        lists: [null, { id: 'x' }, { id: list, name: 5 }],
+        relays: ['wss://relay.example', relay, 'https://relay.example', 3]
+      })
+    ).toEqual({ hashtags: ['memes'], pubkeys: [alice], lists: [{ id: list }], relays: [relay] })
+    for (const value of [null, 'x', {}, { hashtags: 'memes' }, { pubkeys: ['x'] }]) {
+      expect(normalizeFeedFilter(value)).toBeNull()
+    }
   })
 })
 

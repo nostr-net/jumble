@@ -1370,6 +1370,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'Не удалось загрузить. Проверьте подключение и попробуйте ещё раз.',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble обновлён. Чтобы продолжить, перезагрузите все открытые вкладки Jumble.'
+      'Jumble обновлён. Чтобы продолжить, перезагрузите все открытые вкладки Jumble.',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'Имя, npub, #хештег, адрес списка или URL ретранслятора',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'Показывает посты с любым из хештегов, от любого из выбранных людей, на любом из ретрансляторов.',
+    'Full screen': 'Во весь экран',
+    'Exit full screen': 'Выйти из полноэкранного режима'
   }
 }

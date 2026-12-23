@@ -20,7 +20,8 @@ export default function NormalFeed({
   showRelayCloseReason = false,
   disable24hMode = false,
   onRefresh,
-  isPubkeyFeed = false
+  isPubkeyFeed = false,
+  onlyFromRelays = false
 }: {
   feedId: string
   subRequests: TFeedSubRequest[]
@@ -29,6 +30,8 @@ export default function NormalFeed({
   disable24hMode?: boolean
   onRefresh?: () => void
   isPubkeyFeed?: boolean
+  /** Leave out stored notes, which may come from relays that aren't part of the feed. */
+  onlyFromRelays?: boolean
 }) {
   const { getShowKinds } = useKindFilter()
   const { getMinTrustScore } = useUserTrust()
@@ -131,6 +134,7 @@ export default function NormalFeed({
           <UserAggregationList
             // Pages still loading for the previous people must not end up in this feed.
             key={subRequestsKey}
+            onlyFromRelays={onlyFromRelays}
             ref={userAggregationListRef}
             onRefresh={onRefresh}
             showKinds={effectiveShowKinds}
@@ -143,6 +147,7 @@ export default function NormalFeed({
         ) : (
           <NoteList
             ref={noteListRef}
+            onlyFromRelays={onlyFromRelays}
             onRefresh={onRefresh}
             showKinds={effectiveShowKinds}
             subRequests={subRequests}

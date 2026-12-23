@@ -1339,6 +1339,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble ได้รับการอัปเดตแล้ว โหลดแท็บ Jumble ที่เปิดอยู่ทั้งหมดใหม่เพื่อดำเนินการต่อ'
+      'Jumble ได้รับการอัปเดตแล้ว โหลดแท็บ Jumble ที่เปิดอยู่ทั้งหมดใหม่เพื่อดำเนินการต่อ',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'ชื่อ, npub, #แฮชแท็ก, ที่อยู่รายการ หรือ URL ของรีเลย์',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'แสดงโพสต์ที่มีแฮชแท็กใดก็ได้ จากผู้ใช้คนใดก็ได้ บนรีเลย์ใดก็ได้ที่เลือกไว้',
+    'Full screen': 'เต็มหน้าจอ',
+    'Exit full screen': 'ออกจากเต็มหน้าจอ'
   }
 }

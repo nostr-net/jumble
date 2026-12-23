@@ -1360,6 +1360,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       '読み込めませんでした。接続を確認して、もう一度お試しください。',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumbleが更新されました。続けるには、開いているJumbleのタブをすべて再読み込みしてください。'
+      'Jumbleが更新されました。続けるには、開いているJumbleのタブをすべて再読み込みしてください。',
+    'Name, npub, #hashtag, list address, or relay URL':
+      '名前、npub、#ハッシュタグ、リストのアドレス、またはリレイURL',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'いずれかのハッシュタグを含み、いずれかの人による、いずれかのリレイ上の投稿を表示します。',
+    'Full screen': '全画面表示',
+    'Exit full screen': '全画面表示を終了'
   }
 }

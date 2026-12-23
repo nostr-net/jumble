@@ -1350,6 +1350,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'تعذّر التحميل. تحقق من اتصالك وحاول مرة أخرى.',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'تم تحديث Jumble. أعد تحميل جميع علامات تبويب Jumble المفتوحة للمتابعة.'
+      'تم تحديث Jumble. أعد تحميل جميع علامات تبويب Jumble المفتوحة للمتابعة.',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'اسم أو npub أو #وسم أو عنوان قائمة أو رابط ريلاي',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'يعرض المنشورات التي تحمل أيًّا من الوسوم، من أيٍّ من الأشخاص، على أيٍّ من الريلايات.',
+    'Full screen': 'ملء الشاشة',
+    'Exit full screen': 'الخروج من ملء الشاشة'
   }
 }

@@ -28,6 +28,10 @@ class ModalManagerService {
     this.modals = this.modals.filter((m) => m.id !== id)
   }
 
+  isTop(id: string) {
+    return this.modals.at(-1)?.id === id
+  }
+
   pop() {
     const modal = this.modals.pop()
     if (!modal) return false

@@ -3,6 +3,7 @@ import NavigableCard from '@/components/NavigableCard'
 import ClientTag from '@/components/ClientTag'
 import ContentPreview from '@/components/ContentPreview'
 import FollowingBadge from '@/components/FollowingBadge'
+import FullscreenButton from '@/components/FullscreenNote/FullscreenButton'
 import { FormattedTimestamp } from '@/components/FormattedTimestamp'
 import Nip05 from '@/components/Nip05'
 import Note from '@/components/Note'
@@ -182,7 +183,13 @@ const NotePage = forwardRef<TPageRef, { id?: string; index?: number }>(({ id, in
   }
 
   return (
-    <SecondaryPageLayout ref={layoutRef} index={index} title={t('Note')} displayScrollToTopButton>
+    <SecondaryPageLayout
+      ref={layoutRef}
+      index={index}
+      title={t('Note')}
+      controls={<FullscreenButton path={toNote(id ?? event)} />}
+      displayScrollToTopButton
+    >
       <div>
         {rootITag && (
           <div className="px-4 pt-3">

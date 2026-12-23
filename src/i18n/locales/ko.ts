@@ -1344,6 +1344,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       '불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble이 업데이트되었습니다. 계속하려면 열려 있는 모든 Jumble 탭을 새로고침하세요.'
+      'Jumble이 업데이트되었습니다. 계속하려면 열려 있는 모든 Jumble 탭을 새로고침하세요.',
+    'Name, npub, #hashtag, list address, or relay URL':
+      '이름, npub, #해시태그, 리스트 주소 또는 릴레이 URL',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      '해시태그 중 하나를 포함하고, 선택한 사람 중 한 명이 작성했으며, 릴레이 중 하나에 있는 게시물을 표시합니다.',
+    'Full screen': '전체 화면',
+    'Exit full screen': '전체 화면 종료'
   }
 }

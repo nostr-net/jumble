@@ -4,7 +4,7 @@ import { SimpleUsername } from '@/components/Username'
 import { Modal, ModalContent } from '@/components/ui/modal'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { COMMUNITY_RELAY_SETS, COMMUNITY_RELAYS, IS_COMMUNITY_MODE } from '@/constants'
-import { parseListAddress } from '@/lib/feed-source'
+import { getFeedFilter, parseListAddress } from '@/lib/feed-source'
 import { simplifyUrl } from '@/lib/url'
 import { cn } from '@/lib/utils'
 import { useFavoriteRelays } from '@/providers/FavoriteRelaysProvider'
@@ -15,13 +15,15 @@ import {
   FolderClosed,
   Hash,
   List,
+  ListFilter,
   Server,
   Star,
   UserRound,
   UsersRound
 } from 'lucide-react'
 import { kinds } from 'nostr-tools'
-import { forwardRef, HTMLAttributes, useMemo, useState } from 'react'
+import { TFeedFilter } from '@/types'
+import { forwardRef, Fragment, HTMLAttributes, ReactNode, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export default function FeedButton({
@@ -90,6 +92,53 @@ function PersonTitle({ pubkey, suffix }: { pubkey: string; suffix?: string }) {
   )
 }
 
+/**
+ * Names each group of a filter by its first entry, except hashtags, which are short.
+ * Everything is inline, so a narrow column cuts the line off at its end.
+ */
+function FilterTitle({ filter }: { filter: TFeedFilter }) {
+  const { t } = useTranslation()
+  const { hashtags, pubkeys, lists, relays } = filter
+  const parts: ReactNode[] = []
+
+  if (hashtags.length) {
+    parts.push(<bdi>{hashtags.map((hashtag) => `#${hashtag}`).join(' ')}</bdi>)
+  }
+  const more = (count: number) => (count > 1 ? ` +${count - 1}` : '')
+  const peopleCount = pubkeys.length + lists.length
+  if (peopleCount) {
+    const address = pubkeys.length ? null : parseListAddress(lists[0].id)
+    const isFollowList = address?.kind === kinds.Contacts
+    const person = pubkeys[0] ?? (isFollowList ? address.pubkey : undefined)
+    parts.push(
+      <>
+        {person ? (
+          <SimpleUsername userId={person} className="inline" withoutSkeleton />
+        ) : (
+          <bdi>{lists[0].name || address?.identifier}</bdi>
+        )}
+        {isFollowList && ` (${t('Following')})`}
+        {more(peopleCount)}
+      </>
+    )
+  }
+  if (relays.length) {
+    parts.push(
+      <>
+        <bdi>{simplifyUrl(relays[0])}</bdi>
+        {more(relays.length)}
+      </>
+    )
+  }
+
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && ' · '}
+      {part}
+    </Fragment>
+  ))
+}
+
 const FeedSwitcherTrigger = forwardRef<
   HTMLDivElement,
   HTMLAttributes<HTMLDivElement> & { compact?: boolean }
@@ -125,6 +174,9 @@ const FeedSwitcherTrigger = forwardRef<
         feedInfo.name || address?.identifier
       )
     }
+    if (feedInfo?.feedType === 'filter') {
+      return <FilterTitle filter={getFeedFilter(feedInfo)} />
+    }
     if (relayUrls.length === 0) {
       return t('Choose a feed')
     }
@@ -149,6 +201,8 @@ const FeedSwitcherTrigger = forwardRef<
       if (feedInfo?.feedType === 'people')
         return <UserRound className={compact ? 'size-3.5!' : ''} />
       if (feedInfo?.feedType === 'list') return <List className={compact ? 'size-3.5!' : ''} />
+      if (feedInfo?.feedType === 'filter')
+        return <ListFilter className={compact ? 'size-3.5!' : ''} />
       if (feedInfo?.feedType === 'relays')
         return <FolderClosed className={compact ? 'size-3.5!' : ''} />
       return <Server className={compact ? 'size-3.5!' : ''} />

@@ -1,8 +1,7 @@
 import FollowingFeed from '@/components/FollowingFeed'
 import RelayInfo from '@/components/RelayInfo'
 import { useFeed } from '@/providers/FeedProvider'
-import HashtagFeed from './HashtagFeed'
-import PeopleFeed from './PeopleFeed'
+import FilterFeed from './FilterFeed'
 import PinnedFeed from './PinnedFeed'
 import RelaysFeed from './RelaysFeed'
 
@@ -18,11 +17,8 @@ export default function FeedContent({ showRelayDetails = false }: { showRelayDet
   if (feedInfo.feedType === 'pinned') {
     return <PinnedFeed />
   }
-  if (feedInfo.feedType === 'hashtag') {
-    return <HashtagFeed />
-  }
-  if (feedInfo.feedType === 'people' || feedInfo.feedType === 'list') {
-    return <PeopleFeed />
+  if (['hashtag', 'people', 'list', 'filter'].includes(feedInfo.feedType)) {
+    return <FilterFeed />
   }
   return (
     <>

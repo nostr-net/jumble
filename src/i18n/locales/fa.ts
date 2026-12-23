@@ -1359,6 +1359,11 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'بارگیری نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble به‌روزرسانی شد. برای ادامه، همه زبانه‌های باز Jumble را دوباره بارگیری کنید.'
+      'Jumble به‌روزرسانی شد. برای ادامه، همه زبانه‌های باز Jumble را دوباره بارگیری کنید.',
+    'Name, npub, #hashtag, list address, or relay URL': 'نام، npub، #هشتگ، نشانی فهرست یا آدرس رله',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'پست‌هایی را نشان می‌دهد که یکی از هشتگ‌ها را دارند، از یکی از این افراد هستند و در یکی از این رله‌ها قرار دارند.',
+    'Full screen': 'تمام‌صفحه',
+    'Exit full screen': 'خروج از تمام‌صفحه'
   }
 }

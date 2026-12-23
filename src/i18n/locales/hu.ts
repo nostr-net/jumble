@@ -1375,6 +1375,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'Nem sikerült betölteni. Ellenőrizze a kapcsolatot, és próbálja újra.',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'A Jumble frissült. A folytatáshoz töltse újra az összes megnyitott Jumble lapot.'
+      'A Jumble frissült. A folytatáshoz töltse újra az összes megnyitott Jumble lapot.',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'Név, npub, #címke, listacím vagy átjátszó URL',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'Azokat a bejegyzéseket mutatja, amelyekben szerepel valamelyik címke, valamelyik személytől, valamelyik átjátszón.',
+    'Full screen': 'Teljes képernyő',
+    'Exit full screen': 'Kilépés a teljes képernyőből'
   }
 }

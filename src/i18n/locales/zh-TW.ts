@@ -1349,6 +1349,12 @@ export default {
     'This list has no public members': '此列表沒有公開成員',
     "Couldn't load this. Check your connection and try again.": '載入失敗。請檢查網路連線後重試。',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble 已更新。請重新載入所有開啟的 Jumble 分頁以繼續。'
+      'Jumble 已更新。請重新載入所有開啟的 Jumble 分頁以繼續。',
+    'Name, npub, #hashtag, list address, or relay URL':
+      '名稱、npub、#話題標籤、列表地址或伺服器 URL',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      '顯示包含任一話題標籤、由任一所選使用者發布、且位於任一伺服器上的貼文。',
+    'Full screen': '全螢幕',
+    'Exit full screen': '退出全螢幕'
   }
 }

@@ -1349,6 +1349,12 @@ export default {
     'This list has no public members': '此列表没有公开成员',
     "Couldn't load this. Check your connection and try again.": '加载失败。请检查网络连接后重试。',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble 已更新。请重新加载所有打开的 Jumble 标签页以继续。'
+      'Jumble 已更新。请重新加载所有打开的 Jumble 标签页以继续。',
+    'Name, npub, #hashtag, list address, or relay URL':
+      '名称、npub、#话题标签、列表地址或服务器 URL',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      '显示包含任一话题标签、由任一所选用户发布、且位于任一服务器上的帖子。',
+    'Full screen': '全屏',
+    'Exit full screen': '退出全屏'
   }
 }

@@ -1388,6 +1388,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       "Couldn't load this. Check your connection and try again.",
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble was updated. Reload all open Jumble tabs to continue.'
+      'Jumble was updated. Reload all open Jumble tabs to continue.',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'Name, npub, #hashtag, list address, or relay URL',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'Shows posts with any of the hashtags, by any of the people, on any of the relays.',
+    'Full screen': 'Full screen',
+    'Exit full screen': 'Exit full screen'
   }
 }

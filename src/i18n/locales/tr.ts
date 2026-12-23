@@ -1364,6 +1364,12 @@ export default {
     "Couldn't load this. Check your connection and try again.":
       'Yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.',
     'Jumble was updated. Reload all open Jumble tabs to continue.':
-      'Jumble güncellendi. Devam etmek için açık olan tüm Jumble sekmelerini yenileyin.'
+      'Jumble güncellendi. Devam etmek için açık olan tüm Jumble sekmelerini yenileyin.',
+    'Name, npub, #hashtag, list address, or relay URL':
+      'Ad, npub, #hashtag, liste adresi veya relay URL’si',
+    'Shows posts with any of the hashtags, by any of the people, on any of the relays.':
+      'Hashtaglerden herhangi birini içeren, kişilerden herhangi birine ait, relaylerden herhangi birindeki gönderileri gösterir.',
+    'Full screen': 'Tam ekran',
+    'Exit full screen': 'Tam ekrandan çık'
   }
 }
