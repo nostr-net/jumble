@@ -93,7 +93,7 @@ export default function Profile({ id }: { id?: string }) {
   const { banner, username, about, pubkey, website, lightningAddress, sp, emojis } = profile
   return (
     <>
-      <div>
+      <div className="bg-card">
         <div className="relative mb-2 bg-cover bg-center">
           <BannerWithLightbox banner={banner} pubkey={pubkey} />
           <AvatarWithLightbox userId={pubkey} />
@@ -155,13 +155,13 @@ export default function Profile({ id }: { id?: string }) {
             </div>
             <Nip05 pubkey={pubkey} />
             {lightningAddress && (
-              <div className="flex items-center gap-1 text-sm text-yellow-400 select-text">
+              <div className="text-zap flex items-center gap-1 text-sm select-text">
                 <Zap className="size-4 shrink-0" />
                 <LightningAddressCopy lightningAddress={lightningAddress} />
               </div>
             )}
             {sp && (
-              <div className="flex items-center gap-1 text-sm text-orange-500 select-text">
+              <div className="text-bookmark flex items-center gap-1 text-sm select-text">
                 <Bitcoin className="size-4 shrink-0" />
                 <SpCopy sp={sp} />
                 <SpQrCode sp={sp} />

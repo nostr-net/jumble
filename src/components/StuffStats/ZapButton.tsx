@@ -139,8 +139,8 @@ export default function ZapButton({ stuff }: { stuff: Event | string }) {
     <>
       <button
         className={cn(
-          'disabled:text-muted-foreground/40 flex h-full cursor-pointer items-center gap-1 px-3 select-none enabled:hover:text-yellow-400 disabled:cursor-default',
-          hasZapped ? 'text-yellow-400' : 'text-muted-foreground'
+          'disabled:text-muted-foreground/40 enabled:hover:text-zap flex h-full cursor-pointer items-center gap-1 px-3 select-none disabled:cursor-default',
+          hasZapped ? 'text-zap' : 'text-muted-foreground'
         )}
         title={t('Zap')}
         disabled={disable || zapping}
@@ -153,7 +153,7 @@ export default function ZapButton({ stuff }: { stuff: Event | string }) {
         {zapping ? (
           <Loader className="animate-spin" />
         ) : (
-          <Zap className={hasZapped ? 'fill-yellow-400' : ''} />
+          <Zap className={hasZapped ? 'fill-zap' : ''} />
         )}
         {!!zapAmount && <div className="text-sm">{formatAmount(zapAmount)}</div>}
       </button>

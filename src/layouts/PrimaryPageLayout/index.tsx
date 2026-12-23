@@ -2,8 +2,9 @@ import { getScrollBehavior } from '@/lib/motion'
 import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
 import MobileMeDrawerButton from '@/components/MobileMeDrawerButton'
 import ScrollToTopButton from '@/components/ScrollToTopButton'
-import { ThreeSectionTitlebar, Titlebar } from '@/components/Titlebar'
+import { ThreeSectionTitlebar, Titlebar, TitlebarSlotProvider } from '@/components/Titlebar'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { cn } from '@/lib/utils'
 import { usePrimaryPage } from '@/PageManager'
 import { DeepBrowsingProvider } from '@/providers/DeepBrowsingProvider'
 import { useNostr } from '@/providers/NostrProvider'
@@ -40,7 +41,9 @@ const PrimaryPageLayout = forwardRef(
       sideWidth,
       pageName,
       displayScrollToTopButton = false,
-      hideTitlebarBottomBorder = false
+      hideTitlebarBottomBorder = false,
+      canvas = false,
+      tabsInTitlebar = false
     }: {
       children?: React.ReactNode
       /**
@@ -84,6 +87,10 @@ const PrimaryPageLayout = forwardRef(
       pageName: TPrimaryPageName
       displayScrollToTopButton?: boolean
       hideTitlebarBottomBorder?: boolean
+      /** Tinted background, for pages that show their content on cards. */
+      canvas?: boolean
+      /** Set when the custom titlebars contain a `TitlebarSlot`. */
+      tabsInTitlebar?: boolean
     },
     ref
   ) => {
@@ -100,7 +107,10 @@ const PrimaryPageLayout = forwardRef(
         scrollToTop: (behavior: ScrollBehavior = 'smooth') => {
           setTimeout(() => {
             if (!useWindowScrollLayout && scrollAreaRef.current) {
-              return scrollAreaRef.current.scrollTo({ top: 0, behavior: getScrollBehavior(behavior) })
+              return scrollAreaRef.current.scrollTo({
+                top: 0,
+                behavior: getScrollBehavior(behavior)
+              })
             }
             window.scrollTo({ top: 0, behavior: getScrollBehavior(behavior) })
           }, 10)
@@ -153,7 +163,11 @@ const PrimaryPageLayout = forwardRef(
           <ScrollAreaProvider scrollAreaRef={useWindowScrollLayout ? undefined : scrollAreaRef}>
             <ScrollArea
               windowScroll={useWindowScrollLayout}
-              className={useWindowScrollLayout ? undefined : 'h-full overflow-auto'}
+              className={cn(
+                useWindowScrollLayout ? canvas && 'min-h-(--vh)' : 'h-full overflow-auto',
+                canvas && 'bg-surface-background',
+                tabsInTitlebar && '[--sticky-top:3rem]'
+              )}
               style={
                 useWindowScrollLayout
                   ? { paddingBottom: 'calc(env(safe-area-inset-bottom) + 3rem)' }
@@ -162,8 +176,10 @@ const PrimaryPageLayout = forwardRef(
               scrollBarClassName="z-30 pt-12"
               ref={scrollAreaRef}
             >
-              {resolvedTitlebar}
-              {children}
+              <TitlebarSlotProvider>
+                {resolvedTitlebar}
+                {children}
+              </TitlebarSlotProvider>
               <div className={useWindowScrollLayout ? 'hidden' : 'h-4'} />
             </ScrollArea>
             {displayScrollToTopButton && (

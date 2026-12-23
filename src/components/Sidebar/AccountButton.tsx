@@ -54,7 +54,7 @@ function ProfileButton({ collapse }: { collapse: boolean }) {
           <div className={cn('flex w-0 flex-1 items-center gap-2', collapse && 'justify-center')}>
             <SimpleUserAvatar size="medium" userId={pubkey} ignorePolicy />
             {!collapse && (
-              <SimpleUsername className="truncate text-lg font-semibold" userId={pubkey} />
+              <SimpleUsername className="truncate text-lg font-medium" userId={pubkey} />
             )}
           </div>
         </Button>

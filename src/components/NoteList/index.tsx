@@ -909,7 +909,7 @@ const NoteList = forwardRef<
           scopeKey={feedSummaryScopeKey}
           isEventHidden={shouldHideEvent}
         />
-        <div ref={topRef} className="scroll-mt-24.25" />
+        <div ref={topRef} className="scroll-mt-(--sticky-top)" />
         {initialLoading && <LoadingBar />}
         <PullToRefresh
           onRefresh={async () => {

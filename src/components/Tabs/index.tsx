@@ -174,7 +174,7 @@ export default function Tabs({
       <div
         ref={containerRef}
         className={cn(
-          'bg-background sticky top-12 z-30 flex w-full justify-between border-b px-1 transition-all duration-300',
+          'bg-card sticky top-12 z-30 flex w-full justify-between border-b px-1 transition-all duration-300',
           deepBrowsing && isSticky && !active ? '-translate-y-[calc(100%+12rem)]' : ''
         )}
       >
@@ -187,11 +187,11 @@ export default function Tabs({
                   tabRefs.current[index] = el
                 }}
                 className={cn(
-                  `clickable relative my-1 w-fit cursor-pointer rounded-xl py-2 text-center font-semibold whitespace-nowrap transition-all duration-200`,
+                  `clickable relative my-1 w-fit cursor-pointer rounded-xl py-2 text-center whitespace-nowrap transition-all duration-200`,
                   compact ? 'px-1.5 text-sm' : 'px-3',
                   value === tab.value
-                    ? 'text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'text-foreground font-semibold'
+                    : 'text-muted-foreground hover:text-foreground font-medium'
                 )}
                 onClick={() => {
                   onTabChange?.(tab.value)

@@ -36,7 +36,7 @@ export default function PrimaryPageSidebar() {
   return (
     <div
       className={cn(
-        'relative flex h-full min-h-0 shrink-0 flex-col justify-between gap-4 overflow-x-hidden overflow-y-auto overscroll-contain pt-3 pb-2',
+        'sidebar bg-sidebar relative flex h-full min-h-0 shrink-0 flex-col justify-between gap-4 overflow-x-hidden overflow-y-auto overscroll-contain pt-3 pb-2',
         sidebarCollapse ? 'w-16 px-2' : 'w-52 px-4'
       )}
     >

@@ -10,6 +10,7 @@ const RelayPage = forwardRef<TPageRef>(({ url }: { url?: string }, ref) => {
 
   return (
     <PrimaryPageLayout
+      canvas
       pageName="relay"
       icon={<Server />}
       title={simplifyUrl(normalizedUrl ?? '')}

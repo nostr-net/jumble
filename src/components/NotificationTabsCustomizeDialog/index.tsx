@@ -64,14 +64,13 @@ const FILTER_OPTIONS: {
     label: 'Mentions',
     icon: AtSign,
     activeClassName:
-      'aria-pressed:bg-pink-400/10 aria-pressed:text-pink-400 aria-pressed:ring-pink-400/30'
+      'aria-pressed:bg-mention/10 aria-pressed:text-mention aria-pressed:ring-mention/30'
   },
   {
     value: 'replies',
     label: 'Replies',
     icon: MessageCircle,
-    activeClassName:
-      'aria-pressed:bg-blue-400/10 aria-pressed:text-blue-400 aria-pressed:ring-blue-400/30'
+    activeClassName: 'aria-pressed:bg-reply/10 aria-pressed:text-reply aria-pressed:ring-reply/30'
   },
   {
     value: 'quotes',
@@ -85,14 +84,14 @@ const FILTER_OPTIONS: {
     label: 'Highlights',
     icon: Highlighter,
     activeClassName:
-      'aria-pressed:bg-orange-400/10 aria-pressed:text-orange-400 aria-pressed:ring-orange-400/30'
+      'aria-pressed:bg-bookmark/10 aria-pressed:text-bookmark aria-pressed:ring-bookmark/30'
   },
   {
     value: 'reposts',
     label: 'Reposts',
     icon: Repeat,
     activeClassName:
-      'aria-pressed:bg-green-400/10 aria-pressed:text-green-400 aria-pressed:ring-green-400/30'
+      'aria-pressed:bg-repost/10 aria-pressed:text-repost aria-pressed:ring-repost/30'
   },
   {
     value: 'likes',
@@ -112,8 +111,7 @@ const FILTER_OPTIONS: {
     value: 'zaps',
     label: 'Zaps',
     icon: Zap,
-    activeClassName:
-      'aria-pressed:bg-yellow-400/10 aria-pressed:text-yellow-400 aria-pressed:ring-yellow-400/30'
+    activeClassName: 'aria-pressed:bg-zap/10 aria-pressed:text-zap aria-pressed:ring-zap/30'
   }
 ]
 

@@ -72,20 +72,20 @@ export default function RepostList({ event }: { event: Event }) {
       {filteredReposts.slice(0, showCount).map((repost) => (
         <NavigableCard
           key={repost.id}
-          className="clickable flex items-center gap-3 border-b px-4 py-3 transition-colors"
+          className="clickable bg-card flex items-center gap-3 border-b px-4 py-3 transition-colors"
           to={toProfile(repost.pubkey)}
         >
-          <Repeat className="size-5 text-green-400" />
+          <Repeat className="text-repost size-5" />
 
           <UserAvatar userId={repost.pubkey} size="medium" className="shrink-0" />
 
           <div className="w-0 flex-1">
             <Username
               userId={repost.pubkey}
-              className="max-w-fit truncate text-sm font-semibold text-muted-foreground hover:text-foreground"
+              className="max-w-fit truncate text-sm font-semibold"
               skeletonClassName="h-3"
             />
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
+            <div className="text-muted-foreground flex items-center gap-1 text-sm">
               <Nip05 pubkey={repost.pubkey} append="·" />
               <FormattedTimestamp
                 timestamp={repost.created_at}
@@ -99,7 +99,7 @@ export default function RepostList({ event }: { event: Event }) {
 
       <div ref={bottomRef} />
 
-      <div className="mt-2 text-center text-sm text-muted-foreground">
+      <div className="text-muted-foreground mt-2 text-center text-sm">
         {filteredReposts.length > 0 ? t('No more reposts') : t('No reposts yet')}
       </div>
     </div>

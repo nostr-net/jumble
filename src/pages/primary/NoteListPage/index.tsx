@@ -1,3 +1,5 @@
+import MobileMeDrawerButton from '@/components/MobileMeDrawerButton'
+import { TitlebarSlot } from '@/components/Titlebar'
 import { usePrimaryPage } from '@/PageManager'
 import { FeedSummaryScope } from '@/components/FeedSummary'
 import { Button } from '@/components/ui/button'
@@ -74,16 +76,25 @@ const NoteListPage = forwardRef<TPageRef>((_, ref) => {
 
   return (
     <PrimaryPageLayout
+      canvas
       pageName="home"
       ref={layoutRef}
+      tabsInTitlebar
       titlebar={
-        <div className="flex h-full items-center justify-between gap-1">
-          <FeedButton className="w-0 max-w-fit flex-1" />
-          <div className="flex shrink-0 items-center gap-1">{infoToggle}</div>
+        <div className="flex h-full items-center">
+          <FeedButton className="min-w-0" />
+          <TitlebarSlot />
+          {infoToggle}
         </div>
       }
-      title={<FeedButton className="max-w-full" compact />}
-      controls={infoToggle}
+      mobileTitlebar={
+        <div className="flex h-full items-center">
+          <MobileMeDrawerButton />
+          <FeedButton className="ms-1 min-w-0" compact />
+          <TitlebarSlot />
+          {infoToggle}
+        </div>
+      }
       displayScrollToTopButton
     >
       <FeedSummaryScope>{content}</FeedSummaryScope>
@@ -102,9 +113,9 @@ function WelcomeGuide() {
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
       <div className="space-y-2">
         <div className="flex w-full items-center justify-center gap-2">
-          <Sparkles className="text-yellow-400" />
+          <Sparkles className="text-zap" />
           <h2 className="text-2xl font-bold">{t('Welcome to Jumble')}</h2>
-          <Sparkles className="text-yellow-400" />
+          <Sparkles className="text-zap" />
         </div>
         <p className="text-muted-foreground max-w-md">
           {t(

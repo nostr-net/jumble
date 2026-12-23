@@ -13,6 +13,7 @@ const ProfilePage = forwardRef<TPageRef>((_, ref) => {
 
   return (
     <PrimaryPageLayout
+      canvas
       pageName="profile"
       icon={<UserIcon />}
       title={t('Profile')}

@@ -44,12 +44,12 @@ export default function ZapList({ event }: { event: Event }) {
       {filteredZaps.slice(0, showCount).map((zap) => (
         <NavigableCard
           key={zap.pr}
-          className="clickable flex gap-2 border-b px-4 py-3 transition-colors"
+          className="clickable bg-card flex gap-2 border-b px-4 py-3 transition-colors"
           to={zap.eventId ? toNote(zap.eventId) : toProfile(zap.pubkey)}
         >
           <div className="mt-0.5 flex w-8 flex-col items-center">
-            <Zap className="size-5 text-yellow-400" />
-            <div className="text-sm font-semibold text-yellow-400">{formatAmount(zap.amount)}</div>
+            <Zap className="text-zap size-5" />
+            <div className="text-zap text-sm font-semibold">{formatAmount(zap.amount)}</div>
           </div>
 
           <div className="flex items-start gap-2">
@@ -57,7 +57,7 @@ export default function ZapList({ event }: { event: Event }) {
             <div className="flex-1">
               <Username
                 userId={zap.pubkey}
-                className="text-muted-foreground hover:text-foreground max-w-fit truncate text-sm font-semibold"
+                className="max-w-fit truncate text-sm font-semibold"
                 skeletonClassName="h-3"
               />
               <div className="text-muted-foreground flex items-center gap-1 text-sm">

@@ -150,7 +150,7 @@ export type TFeedInfo = {
 } | null
 
 export type TLayoutMode = 'single' | 'double' | 'deck'
-export type TDeckColumn = { id: string; feedInfo: TFeedInfo }
+export type TDeckColumn = { id: string; feedInfo: TFeedInfo; hue: number }
 /** An empty name means the default deck, shown with its translated label. */
 export type TDeck = { id: string; name: string; columns: TDeckColumn[] }
 export type TDeckState = { activeDeckId: string; decks: TDeck[] }

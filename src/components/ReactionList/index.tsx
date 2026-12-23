@@ -44,7 +44,7 @@ export default function ReactionList({ stuff }: { stuff: Event | string }) {
       {filteredLikes.slice(0, showCount).map((like) => (
         <NavigableCard
           key={like.id}
-          className="clickable flex items-center gap-3 border-b px-4 py-3 transition-colors"
+          className="clickable bg-card flex items-center gap-3 border-b px-4 py-3 transition-colors"
           to={toNote(like.eventId)}
         >
           <div className="flex w-6 flex-col items-center">
@@ -62,7 +62,7 @@ export default function ReactionList({ stuff }: { stuff: Event | string }) {
           <div className="w-0 flex-1">
             <Username
               userId={like.pubkey}
-              className="text-muted-foreground hover:text-foreground max-w-fit truncate text-sm font-semibold"
+              className="max-w-fit truncate text-sm font-semibold"
               skeletonClassName="h-3"
             />
             <div className="text-muted-foreground flex items-center gap-1 text-sm">

@@ -35,14 +35,14 @@ export default function TopZaps({
         {topZaps.map((zap, index) => (
           <div key={zap.pr}>
             <div
-              className="bg-muted/80 flex max-w-72 cursor-pointer items-center gap-1 rounded-full border border-yellow-400 py-1 ps-1 pe-2 text-sm text-yellow-400 hover:bg-yellow-400/20"
+              className="bg-muted/80 border-zap text-zap hover:bg-zap/20 flex max-w-72 cursor-pointer items-center gap-1 rounded-full border py-1 ps-1 pe-2 text-sm"
               onClick={(e) => {
                 e.stopPropagation()
                 setZapIndex(index)
               }}
             >
               <SimpleUserAvatar userId={zap.pubkey} size="xSmall" />
-              <Zap className="size-3 shrink-0 fill-yellow-400" />
+              <Zap className="fill-zap size-3 shrink-0" />
               <div className="font-semibold">{formatAmount(zap.amount)}</div>
               <ContentPreview
                 className="truncate"

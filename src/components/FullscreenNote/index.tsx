@@ -36,7 +36,7 @@ function FullscreenView({ path, onClose }: { path: string; onClose: () => void }
       aria-modal="true"
       aria-label={t('Note')}
       tabIndex={-1}
-      className="bg-background animate-page-enter safe-area-x fixed inset-0 z-50 overscroll-contain pb-[env(safe-area-inset-bottom)] outline-hidden"
+      className="bg-surface-background animate-page-enter safe-area-x fixed inset-0 z-50 overscroll-contain pb-[env(safe-area-inset-bottom)] outline-hidden"
     >
       <RemoveScrollBar />
       <div className="mx-auto h-full max-w-4xl">

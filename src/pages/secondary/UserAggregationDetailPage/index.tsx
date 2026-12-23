@@ -55,8 +55,8 @@ const UserAggregationDetailPage = forwardRef(
 
     if (!pubkey || !feedId) {
       return (
-        <SecondaryPageLayout ref={ref} index={index} title={t('User Posts')}>
-          <div className="flex h-40 items-center justify-center text-muted-foreground">
+        <SecondaryPageLayout canvas ref={ref} index={index} title={t('User Posts')}>
+          <div className="text-muted-foreground flex h-40 items-center justify-center">
             {t('Invalid user')}
           </div>
         </SecondaryPageLayout>
@@ -65,6 +65,7 @@ const UserAggregationDetailPage = forwardRef(
 
     return (
       <SecondaryPageLayout
+        canvas
         ref={ref}
         index={index}
         title={<SimpleUsername userId={pubkey} className="truncate" />}
@@ -74,7 +75,7 @@ const UserAggregationDetailPage = forwardRef(
           {aggregation.map((event) => (
             <NoteCard key={event.id} className="w-full" event={event} filterMutedNotes={false} />
           ))}
-          <div className="mt-2 text-center text-sm text-muted-foreground">{t('no more notes')}</div>
+          <div className="text-muted-foreground mt-2 text-center text-sm">{t('no more notes')}</div>
         </div>
       </SecondaryPageLayout>
     )

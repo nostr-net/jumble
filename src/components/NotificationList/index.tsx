@@ -22,8 +22,7 @@ import { useTranslation } from 'react-i18next'
 import PullToRefresh from '../PullToRefresh'
 import { LoadingBar } from '../LoadingBar'
 import NotificationTabsCustomizeDialog from '../NotificationTabsCustomizeDialog'
-import { RefreshButton } from '../RefreshButton'
-import Tabs from '../Tabs'
+import FeedTabs from '@/components/FeedTabs'
 import TrustScoreFilter from '../TrustScoreFilter'
 import { NotificationItem } from './NotificationItem'
 import { NotificationSkeleton } from './NotificationItem/Notification'
@@ -286,7 +285,7 @@ export default function NotificationList() {
 
   return (
     <div>
-      <Tabs
+      <FeedTabs
         value={notificationType}
         tabs={visibleTabs.map((tab) => ({ value: tab.id, label: tab.label }))}
         onTabChange={(type) => {
@@ -295,14 +294,10 @@ export default function NotificationList() {
           topRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' })
         }}
         onCustomize={() => setCustomizeOpen(true)}
-        options={
-          <>
-            {!prefersTouch ? <RefreshButton onClick={() => refresh()} /> : null}
-            <TrustScoreFilter filterId={SPECIAL_TRUST_SCORE_FILTER_ID.NOTIFICATIONS} />
-          </>
-        }
+        onRefresh={prefersTouch ? undefined : refresh}
+        options={<TrustScoreFilter filterId={SPECIAL_TRUST_SCORE_FILTER_ID.NOTIFICATIONS} />}
       />
-      <div ref={topRef} className="scroll-mt-24.25" />
+      <div ref={topRef} className="scroll-mt-(--sticky-top)" />
       {(initialLoading || filtering) && shouldShowLoadingIndicator && <LoadingBar />}
       <PullToRefresh
         onRefresh={async () => {
@@ -401,8 +396,8 @@ function NotificationGroupHeader({ label }: { label: string }) {
   return (
     <div
       className={cn(
-        'bg-border text-muted-foreground sticky z-20 border-b px-4 py-1 text-sm font-semibold backdrop-blur-md transition-[top] duration-300',
-        deepBrowsing ? 'top-12' : 'top-24.25'
+        'bg-surface-background sticky z-20 px-4 pt-3 pb-1 text-sm font-semibold transition-[top] duration-300',
+        deepBrowsing ? 'top-12' : 'top-(--sticky-top)'
       )}
     >
       {t(label)}

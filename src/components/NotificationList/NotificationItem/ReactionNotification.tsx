@@ -21,7 +21,7 @@ export function ReactionNotification({
   const { event } = useFetchEvent(eventId)
   const reaction = useMemo(() => {
     if (!notification.content || notification.content === '+') {
-      return <Heart size={24} className="text-red-400" />
+      return <Heart size={24} className="text-like" />
     }
 
     const emojiName = /^:([^:]+):$/.exec(notification.content)?.[1]
@@ -35,7 +35,7 @@ export function ReactionNotification({
             alt={emojiName}
             className="h-6 w-6"
             classNames={{ errorPlaceholder: 'bg-transparent', wrapper: 'rounded-md' }}
-            errorPlaceholder={<Heart size={24} className="text-red-400" />}
+            errorPlaceholder={<Heart size={24} className="text-like" />}
           />
         )
       }

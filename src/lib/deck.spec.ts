@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeDeckState } from './deck'
 
-const column = (id: unknown, feedInfo: unknown = null) => ({ id, feedInfo })
+const column = (id: unknown, feedInfo: unknown = null, hue: unknown = 168) => ({
+  id,
+  feedInfo,
+  hue
+})
 
 describe('normalizeDeckState', () => {
   it('keeps a valid state unchanged', () => {
@@ -13,6 +17,15 @@ describe('normalizeDeckState', () => {
       ]
     }
     expect(normalizeDeckState(state)).toEqual(state)
+  })
+
+  it('gives columns without a usable colour one that no other column has', () => {
+    const result = normalizeDeckState({
+      decks: [{ id: 'a', columns: [{ id: '1' }, column('2', null, 212), column('3', null, 'x')] }]
+    })!
+    const hues = result.decks[0].columns.map(({ hue }) => hue)
+    expect(hues[1]).toBe(212)
+    expect(new Set(hues).size).toBe(3)
   })
 
   it('gives repeated deck and column ids new unique ids', () => {
@@ -61,7 +74,7 @@ describe('normalizeDeckState', () => {
       activeDeckId: 'a',
       decks: [{ id: 'a', name: '', columns: [column('1', feedInfo)] }]
     })
-    expect(result?.decks[0].columns).toEqual([{ id: '1', feedInfo: null }])
+    expect(result?.decks[0].columns).toEqual([column('1')])
   })
 
   it.each([undefined, null, 'x', [], { decks: {} }, { decks: [] }, { decks: [null] }])(

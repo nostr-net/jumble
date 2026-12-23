@@ -127,7 +127,7 @@ function UnlockScreen({
     }
   }
 
-  const colors = isDark ? 'bg-[#171717] text-neutral-100' : 'bg-neutral-50 text-neutral-900'
+  const colors = isDark ? 'bg-[#1a1822] text-neutral-100' : 'bg-neutral-50 text-neutral-900'
   const cardColors = isDark ? 'bg-neutral-900 border-neutral-700' : 'bg-white border-neutral-200'
   const inputColors = isDark
     ? 'bg-neutral-800 border-neutral-600 text-neutral-100'

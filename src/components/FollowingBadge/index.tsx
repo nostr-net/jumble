@@ -16,8 +16,8 @@ export default function FollowingBadge({ pubkey, userId }: { pubkey?: string; us
   if (!isFollowing) return null
 
   return (
-    <div className="flex items-center rounded-full bg-muted px-2 py-0.5" title={t('Following')}>
-      <UserRoundCheck className="size-3!" />
+    <div className="text-muted-foreground flex shrink-0 items-center" title={t('Following')}>
+      <UserRoundCheck className="size-3.5!" />
     </div>
   )
 }

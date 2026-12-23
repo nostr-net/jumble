@@ -25,7 +25,7 @@ export default function Zap({ className, event }: { className?: string; event: E
     <ParentNotePreview eventId={targetEventId} label={t('Zap to')} />
   ) : (
     <NavigableCard
-      className="flex w-fit max-w-full cursor-pointer items-center gap-1 rounded-full bg-muted px-2 text-sm text-muted-foreground hover:text-foreground"
+      className="bg-muted text-muted-foreground hover:text-foreground flex w-fit max-w-full cursor-pointer items-center gap-1 rounded-full px-2 text-sm"
       to={toProfile(info.recipientPubkey)}
     >
       <div className="shrink-0">{t('Zap to')}</div>
@@ -41,12 +41,12 @@ export default function Zap({ className, event }: { className?: string; event: E
   return (
     <div className={cn('space-y-2', className)}>
       {target}
-      <div className="rounded-lg border border-yellow-400/40 bg-yellow-400/10 p-3">
+      <div className="border-zap/40 bg-zap/10 rounded-lg border p-3">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-yellow-400/15 text-yellow-500">
-            <ZapIcon className="size-5 fill-yellow-400" />
+          <div className="bg-zap/15 text-zap flex size-10 shrink-0 items-center justify-center rounded-full">
+            <ZapIcon className="fill-zap size-5" />
           </div>
-          <div className="flex items-baseline gap-1 text-yellow-500">
+          <div className="text-zap flex items-baseline gap-1">
             <span className="text-lg font-semibold">{formatAmount(info.amount)}</span>
             <span className="text-sm font-medium">{t('sats')}</span>
           </div>

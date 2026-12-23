@@ -441,7 +441,7 @@ const UserAggregationList = forwardRef<
           />
         ))}
 
-        <div ref={nonPinnedTopRef} className="scroll-mt-[calc(6rem+1px)]" />
+        <div ref={nonPinnedTopRef} className="scroll-mt-(--sticky-top)" />
         {normalAggregations.map((agg) => (
           <UserAggregationItem
             key={agg.pubkey}
@@ -474,7 +474,7 @@ const UserAggregationList = forwardRef<
           items={summaryItems}
           scopeKey={JSON.stringify([feedId, trustScoreThreshold, refreshCount])}
         />
-        <div ref={topRef} className="scroll-mt-[calc(6rem+1px)]" />
+        <div ref={topRef} className="scroll-mt-(--sticky-top)" />
         {showLoadingBar && <LoadingBar />}
         <div className="flex min-h-12 items-center justify-between gap-2 border-b py-1 ps-4 pe-1">
           <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
@@ -582,7 +582,7 @@ function UserAggregationItem({
   return (
     <div
       className={cn(
-        'group hover:bg-accent/30 relative flex cursor-pointer items-center gap-4 border-b px-4 py-3 transition-all duration-200',
+        'group bg-card hover:bg-accent relative flex cursor-pointer items-center gap-4 border-b px-4 py-3 transition-all duration-200',
         isNew && 'bg-primary/15 hover:bg-primary/20'
       )}
       onClick={onClick}

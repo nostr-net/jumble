@@ -11,7 +11,7 @@ export default function PinnedNoteCard({
   const { event, isFetching } = useFetchEvent(eventId)
 
   if (isFetching) {
-    return <NoteCardLoadingSkeleton className="border-b" />
+    return <NoteCardLoadingSkeleton />
   }
 
   if (!event) {

@@ -41,9 +41,9 @@ export default function Relay({ url, className }: { url?: string; className?: st
 
   return (
     <div className={className}>
-      <RelayInfo url={normalizedUrl} className="pt-3" />
+      <RelayInfo url={normalizedUrl} className="bg-card pt-3" />
       {relayInfo?.supported_nips?.includes(50) && (
-        <div className="px-4 py-2">
+        <div className="bg-card px-4 py-2">
           <SearchInput
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}

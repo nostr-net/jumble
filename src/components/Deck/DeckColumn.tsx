@@ -1,4 +1,5 @@
 import FeedSwitcher from '@/components/FeedSwitcher'
+import { TitlebarSlot } from '@/components/Titlebar'
 import { Button } from '@/components/ui/button'
 import { useElementWidth } from '@/hooks/useElementWidth'
 import DeckColumnLayout from '@/layouts/DeckColumnLayout'
@@ -48,15 +49,18 @@ export default function DeckColumn({ column }: { column: TDeckColumn }) {
   return (
     <div
       ref={setRefs}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.5 : 1
-      }}
+      style={
+        {
+          transform: CSS.Transform.toString(transform),
+          transition,
+          opacity: isDragging ? 0.5 : 1,
+          '--column-hue': column.hue
+        } as React.CSSProperties
+      }
       className={cn(
         'h-full max-w-[640px] min-w-[360px] flex-1 basis-0',
-        'bg-background relative overflow-hidden',
-        themeSetting === 'pure-black' ? 'border-s' : 'rounded-2xl shadow-lg'
+        'column-hue bg-background relative overflow-hidden',
+        themeSetting === 'pure-black' ? 'border-s' : 'rounded-2xl'
       )}
     >
       <FeedProvider scope={scope}>
@@ -123,18 +127,20 @@ function DeckColumnContent({
       ref={layoutRef}
       active={isEmpty}
       titlebar={
-        <div className="flex h-full items-center gap-1">
+        <div className="flex h-full items-center">
           <div
-            className="hover:bg-muted cursor-grab touch-none rounded p-2 active:cursor-grabbing"
+            className="hover:bg-foreground/10 shrink-0 cursor-grab touch-none rounded p-1.5 active:cursor-grabbing"
             {...dragHandleProps.attributes}
             {...dragHandleProps.listeners}
           >
             <GripVertical className="text-muted-foreground size-4" />
           </div>
-          <FeedButton className="w-0 max-w-fit flex-1" />
+          <FeedButton className="min-w-0 px-1.5" />
+          <TitlebarSlot />
           <Button
             variant="ghost"
             size="titlebar-icon"
+            className="w-8"
             title={t('Remove column')}
             onClick={() => removeColumn(column.id)}
           >

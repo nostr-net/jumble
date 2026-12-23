@@ -32,8 +32,8 @@ export default function ZapDetailDialog({ open, setOpen, zap }: ZapDetailDialogP
             <FormattedTimestamp timestamp={zap.created_at} />
           </div>
         </div>
-        <div className="flex items-center gap-1 text-yellow-400">
-          <Zap className="size-5 fill-yellow-400" />
+        <div className="text-zap flex items-center gap-1">
+          <Zap className="fill-zap size-5" />
           <span className="text-lg font-bold">{formatAmount(zap.amount)}</span>
         </div>
       </div>

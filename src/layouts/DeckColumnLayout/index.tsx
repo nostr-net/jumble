@@ -1,7 +1,7 @@
 import { getScrollBehavior } from '@/lib/motion'
 import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
 import ScrollToTopButton from '@/components/ScrollToTopButton'
-import { Titlebar } from '@/components/Titlebar'
+import { Titlebar, TitlebarSlotProvider } from '@/components/Titlebar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { DeepBrowsingProvider } from '@/providers/DeepBrowsingProvider'
 import { PageActiveContext } from '@/providers/PageActiveProvider'
@@ -36,12 +36,14 @@ const DeckColumnLayout = forwardRef<
       <DeepBrowsingProvider active={active} scrollAreaRef={scrollAreaRef}>
         <ScrollAreaProvider scrollAreaRef={scrollAreaRef}>
           <ScrollArea
-            className="h-full overflow-auto"
+            className="bg-surface-background h-full overflow-auto [--sticky-top:3rem]"
             scrollBarClassName="z-30 pt-12"
             ref={scrollAreaRef}
           >
-            <Titlebar className="p-1">{titlebar}</Titlebar>
-            {children}
+            <TitlebarSlotProvider>
+              <Titlebar className="p-1">{titlebar}</Titlebar>
+              {children}
+            </TitlebarSlotProvider>
             <div className="h-4" />
           </ScrollArea>
           <ScrollToTopButton scrollAreaRef={scrollAreaRef} />

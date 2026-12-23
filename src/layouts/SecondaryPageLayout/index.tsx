@@ -2,9 +2,10 @@ import { getScrollBehavior } from '@/lib/motion'
 import { usePageScrollRestoration } from '@/hooks/usePageScrollRestoration'
 import { FullscreenContext } from '@/components/FullscreenNote/state'
 import ScrollToTopButton from '@/components/ScrollToTopButton'
-import { ThreeSectionTitlebar, Titlebar } from '@/components/Titlebar'
+import { ThreeSectionTitlebar, Titlebar, TitlebarSlotProvider } from '@/components/Titlebar'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { cn } from '@/lib/utils'
 import { useSecondaryPage } from '@/PageManager'
 import { DeepBrowsingProvider } from '@/providers/DeepBrowsingProvider'
 import { PageActiveContext } from '@/providers/PageActiveProvider'
@@ -28,6 +29,7 @@ const SecondaryPageLayout = forwardRef(
       displayScrollToTopButton = false,
       noScrollArea = false,
       forceScrollArea = false,
+      canvas = false,
       titlebar
     }: {
       children?: React.ReactNode
@@ -40,6 +42,8 @@ const SecondaryPageLayout = forwardRef(
       displayScrollToTopButton?: boolean
       noScrollArea?: boolean
       forceScrollArea?: boolean
+      /** Tinted background, for pages that show their content on cards. */
+      canvas?: boolean
       titlebar?: React.ReactNode
     },
     ref
@@ -77,7 +81,7 @@ const SecondaryPageLayout = forwardRef(
     )
 
     const content = (
-      <>
+      <TitlebarSlotProvider>
         <SecondaryPageTitlebar
           title={title}
           controls={controls}
@@ -87,7 +91,7 @@ const SecondaryPageLayout = forwardRef(
           titlebar={titlebar}
         />
         {noScrollArea ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : children}
-      </>
+      </TitlebarSlotProvider>
     )
 
     return (
@@ -114,7 +118,10 @@ const SecondaryPageLayout = forwardRef(
             ) : (
               <ScrollArea
                 windowScroll={windowScroll}
-                className={windowScroll ? undefined : 'h-full overflow-auto'}
+                className={cn(
+                  windowScroll ? canvas && 'min-h-(--vh)' : 'h-full overflow-auto',
+                  canvas && 'bg-surface-background'
+                )}
                 style={
                   windowScroll ? { paddingBottom: 'var(--bottom-bar-offset, 0px)' } : undefined
                 }

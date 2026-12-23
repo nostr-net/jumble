@@ -47,11 +47,11 @@ export function EmbeddedLNInvoice({ invoice, className }: { invoice: string; cla
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center gap-2">
-        <Zap className="h-5 w-5 text-yellow-400" />
+        <Zap className="text-zap h-5 w-5" />
         <div className="text-sm font-semibold">{t('Lightning Invoice')}</div>
       </div>
       {description && (
-        <div className="wrap-break-word text-sm text-muted-foreground">{description}</div>
+        <div className="text-muted-foreground text-sm wrap-break-word">{description}</div>
       )}
       <div className="text-lg font-bold">
         {formatAmount(amount)} {t('sats')}

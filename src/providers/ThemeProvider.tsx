@@ -24,11 +24,12 @@ const updateCSSVariables = (color: TPrimaryColor, currentTheme: TTheme) => {
   root.style.setProperty('--primary-hover', config['primary-hover'])
   root.style.setProperty('--primary-foreground', config['primary-foreground'])
   root.style.setProperty('--ring', config.ring)
+  root.style.setProperty('--accent-hue', config.primary.split(' ')[0])
 }
 
 const updateThemeColor = (currentTheme: TTheme, setting: TThemeSetting) => {
   const themeColor =
-    currentTheme === 'light' ? '#FFFFFF' : currentTheme === 'pure-black' ? '#000000' : '#171717'
+    currentTheme === 'light' ? '#FFFFFF' : currentTheme === 'pure-black' ? '#000000' : '#1A1822'
   document
     .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
     ?.setAttribute('content', themeColor)

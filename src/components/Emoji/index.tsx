@@ -27,7 +27,7 @@ export default function Emoji({
 
   if (typeof emoji === 'string') {
     return emoji === '+' ? (
-      <Heart className={cn('size-5 fill-red-400 text-red-400', classNames?.img)} />
+      <Heart className={cn('fill-like text-like size-5', classNames?.img)} />
     ) : (
       <span className={cn('whitespace-nowrap', classNames?.text)}>{emoji}</span>
     )

@@ -3,6 +3,15 @@ import { isValidPubkey } from '@/lib/pubkey'
 import { randomId } from '@/lib/utils'
 import { TDeck, TDeckColumn, TDeckState, TFeedInfo } from '@/types'
 
+/** Hues that tell deck columns apart. The accent colour, violet by default, is the main column's. */
+export const COLUMN_HUES = [168, 18, 212, 330, 90, 45]
+
+/** The hue used by the fewest of the given columns, so new columns stand out. */
+export function pickColumnHue(columns: { hue?: number }[]) {
+  const uses = COLUMN_HUES.map((hue) => columns.filter((column) => column.hue === hue).length)
+  return COLUMN_HUES[uses.indexOf(Math.min(...uses))]
+}
+
 // Persisted JSON: the field names are ours, their values are not to be trusted.
 type TUntrusted<T> = { [K in keyof T]?: unknown }
 
@@ -68,13 +77,20 @@ export function normalizeDeckState(value: unknown): TDeckState | undefined {
       const columns: (TUntrusted<TDeckColumn> | null)[] = Array.isArray(deck.columns)
         ? deck.columns
         : []
+      const normalized: TDeckColumn[] = []
+      for (const column of columns) {
+        const hue = COLUMN_HUES.find((hue) => hue === column?.hue)
+        normalized.push({
+          id: uniqueId(column?.id),
+          feedInfo: normalizeFeedInfo(column?.feedInfo),
+          // Columns saved before they had colours get them in order.
+          hue: hue ?? pickColumnHue(normalized)
+        })
+      }
       return {
         id: uniqueId(deck.id),
         name: typeof deck.name === 'string' ? deck.name : '',
-        columns: columns.map((column): TDeckColumn => ({
-          id: uniqueId(column?.id),
-          feedInfo: normalizeFeedInfo(column?.feedInfo)
-        }))
+        columns: normalized
       }
     })
   if (!decks.length) return undefined

@@ -61,13 +61,10 @@ export default function ReviewEditor({
               onMouseLeave={() => setHoverStars(0)}
             >
               {index < (hoverStars || stars) ? (
-                <Star
-                  className="size-6 fill-yellow-400 text-yellow-400"
-                  onClick={() => setStars(index + 1)}
-                />
+                <Star className="fill-zap text-zap size-6" onClick={() => setStars(index + 1)} />
               ) : (
                 <Star
-                  className="size-6 text-muted-foreground"
+                  className="text-muted-foreground size-6"
                   onClick={() => setStars(index + 1)}
                 />
               )}

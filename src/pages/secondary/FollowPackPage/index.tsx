@@ -26,7 +26,7 @@ const FollowPackPage = forwardRef(({ id, index }: { id?: string; index?: number 
 
   if (isFetching) {
     return (
-      <SecondaryPageLayout ref={ref} index={index} title={t('Follow Pack')}>
+      <SecondaryPageLayout canvas ref={ref} index={index} title={t('Follow Pack')}>
         <div className="space-y-2 px-4 py-3">
           <Skeleton className="h-48 w-full" />
           <Skeleton className="h-7 w-full py-1" />
@@ -37,14 +37,20 @@ const FollowPackPage = forwardRef(({ id, index }: { id?: string; index?: number 
 
   if (!event) {
     return (
-      <SecondaryPageLayout ref={ref} index={index} title={t('Follow Pack')}>
-        <div className="p-4 text-center text-muted-foreground">{t('Follow pack not found')}</div>
+      <SecondaryPageLayout canvas ref={ref} index={index} title={t('Follow Pack')}>
+        <div className="text-muted-foreground p-4 text-center">{t('Follow pack not found')}</div>
       </SecondaryPageLayout>
     )
   }
 
   return (
-    <SecondaryPageLayout ref={ref} index={index} title={t('Follow Pack')} displayScrollToTopButton>
+    <SecondaryPageLayout
+      canvas
+      ref={ref}
+      index={index}
+      title={t('Follow Pack')}
+      displayScrollToTopButton
+    >
       <div>
         {/* Header */}
         <div className="space-y-2 px-4 pt-3">
@@ -60,16 +66,16 @@ const FollowPackPage = forwardRef(({ id, index }: { id?: string; index?: number 
 
           <div className="flex items-center gap-2">
             <h3 className="mb-1 truncate text-2xl font-semibold">{title}</h3>
-            <span className="shrink-0 text-xs text-muted-foreground">
+            <span className="text-muted-foreground shrink-0 text-xs">
               {t('n users', { count: pubkeys.length })}
             </span>
           </div>
 
           {description && (
-            <p className="whitespace-pre-wrap text-sm text-muted-foreground">{description}</p>
+            <p className="text-muted-foreground text-sm whitespace-pre-wrap">{description}</p>
           )}
 
-          <div className="inline-flex items-center rounded-lg border bg-muted/50">
+          <div className="bg-muted/50 inline-flex items-center rounded-lg border">
             <button
               onClick={() => setTab('users')}
               className={cn(

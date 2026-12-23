@@ -16,7 +16,7 @@ export default function ReactionPreview({
 
   const reaction = useMemo(() => {
     if (!event.content || event.content === '+') {
-      return <Heart size={14} className="inline text-red-400" />
+      return <Heart size={14} className="text-like inline" />
     }
 
     const emojiName = /^:([^:]+):$/.exec(event.content)?.[1]
@@ -30,13 +30,13 @@ export default function ReactionPreview({
             alt={emojiName}
             className="inline-block h-4 w-4"
             classNames={{ errorPlaceholder: 'bg-transparent', wrapper: 'inline-block rounded-md' }}
-            errorPlaceholder={<Heart size={14} className="inline text-red-400" />}
+            errorPlaceholder={<Heart size={14} className="text-like inline" />}
           />
         )
       }
     }
     if (event.content.length > 4) {
-      return <Heart size={14} className="inline text-red-400" />
+      return <Heart size={14} className="text-like inline" />
     }
     return <span>{event.content}</span>
   }, [event])

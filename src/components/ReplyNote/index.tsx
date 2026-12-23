@@ -8,7 +8,7 @@ import { toNote } from '@/lib/link'
 import { cn } from '@/lib/utils'
 import { useContentPolicy } from '@/providers/ContentPolicyProvider'
 import { useMuteList } from '@/providers/MuteListProvider'
-import { useScreenSize } from '@/providers/ScreenSizeProvider'
+import { useNarrowLayout } from '@/providers/ColumnLayoutProvider'
 import { useUserTrust } from '@/providers/UserTrustProvider'
 import { Event } from 'nostr-tools'
 import { useEffect, useMemo, useState } from 'react'
@@ -48,7 +48,7 @@ export default function ReplyNote({
   opPubkey?: string
 }) {
   const { t } = useTranslation()
-  const { isSmallScreen } = useScreenSize()
+  const narrow = useNarrowLayout()
   const { mutePubkeySet } = useMuteList()
   const { getMinTrustScore, meetsMinTrustScore } = useUserTrust()
   const { hideContentMentioningMutedUsers, autoLoadProfilePicture } = useContentPolicy()
@@ -138,25 +138,19 @@ export default function ReplyNote({
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <div className="w-0 flex-1">
-                <div className="flex items-center gap-1">
+                <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
                   <Username
                     userId={event.pubkey}
-                    className="text-muted-foreground hover:text-foreground truncate text-sm font-semibold"
+                    className="text-foreground truncate text-sm font-semibold"
                     skeletonClassName="h-3"
                   />
                   {opPubkey === event.pubkey && <OpBadge />}
                   <MutedNoteBadge event={event} />
                   <TrustScoreBadge pubkey={event.pubkey} className="size-3.5!" />
-                  <ClientTag event={event} />
-                </div>
-                <div className="text-muted-foreground flex items-center gap-1 text-sm">
-                  <Nip05 pubkey={event.pubkey} append="·" />
-                  <FormattedTimestamp
-                    timestamp={event.created_at}
-                    className="shrink-0"
-                    short={isSmallScreen}
-                  />
+                  <Nip05 pubkey={event.pubkey} iconOnly={narrow} className="min-w-0 shrink-9" />
+                  <FormattedTimestamp timestamp={event.created_at} className="shrink-0" short />
                   <PowBadge event={event} className="shrink-0" />
+                  <ClientTag event={event} />
                 </div>
               </div>
               <div className="flex shrink-0 items-center">
@@ -165,16 +159,12 @@ export default function ReplyNote({
               </div>
             </div>
             {parentEventId && (
-              <ParentNotePreview
-                className="mt-2"
-                eventId={parentEventId}
-                onClick={onClickParent}
-              />
+              <ParentNotePreview className="mt-1" eventId={parentEventId} onClick={onClickParent} />
             )}
             {show ? (
               <Content
                 className={cn(
-                  'relative mt-2 [--image-strip-bleed:1rem]',
+                  'relative mt-0.5 text-[0.9375rem] [--image-strip-bleed:1rem]',
                   autoLoadProfilePicture
                     ? '[--image-strip-bleed-start:calc(3.75rem+var(--reply-note-indent,0px))]'
                     : hideThreadGuide

@@ -9,6 +9,7 @@ const BookmarkPage = forwardRef<TPageRef>((_, ref) => {
   const { t } = useTranslation()
   return (
     <PrimaryPageLayout
+      canvas
       pageName="bookmark"
       ref={ref}
       icon={<BookmarkSimpleIcon />}

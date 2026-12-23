@@ -20,8 +20,8 @@ export default function ReplyButton({ stuff }: { stuff: Event | string }) {
     <>
       <button
         className={cn(
-          'flex h-full cursor-pointer items-center gap-1 pe-3 enabled:hover:text-blue-400',
-          hasReplied ? 'text-blue-400' : 'text-muted-foreground'
+          'enabled:hover:text-reply flex h-full cursor-pointer items-center gap-1 pe-3',
+          hasReplied ? 'text-reply' : 'text-muted-foreground'
         )}
         onClick={(e) => {
           e.stopPropagation()

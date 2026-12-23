@@ -69,6 +69,17 @@
 
   --color-highlight: hsl(var(--highlight));
 
+  /* What an icon or count stands for, readable on both light and dark cards. */
+  --color-reply: var(--reply);
+  --color-repost: var(--repost);
+  --color-like: var(--like);
+  --color-zap: var(--zap);
+  --color-mention: var(--mention);
+  --color-bookmark: var(--bookmark);
+
+  /* The hue comes from the accent colour (ThemeProvider). */
+  --color-sidebar: hsl(var(--accent-hue, 258) 49% var(--sidebar-lightness));
+
   --animate-shimmer: shimmer 3s ease-in-out infinite;
 }
 
@@ -98,6 +109,10 @@
   }
 
   html {
+    /* Bottom edge of the titlebar and the tab bar below it, for sticky headings. */
+    --sticky-top: 6.0625rem;
+    /* Space beside cards; panels with rounded corners set it to zero. */
+    --card-inset: 0.5rem;
     @apply font-sans antialiased;
     --bc-color-brand: hsl(var(--primary));
     --bc-color-brand-dark: hsl(var(--primary));
@@ -142,27 +157,34 @@
   }
 
   :root {
-    --surface-background: 0 0% 98%;
+    --surface-background: 260 33% 95%;
     --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
+    --foreground: 255 19% 13%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
+    --card-foreground: 255 19% 13%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 259 43% 56%;
-    --primary-hover: 259 43% 65%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 94%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 94%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 94%;
-    --accent-foreground: 240 5.9% 10%;
+    --popover-foreground: 255 19% 13%;
+    --primary: 258 44% 50%;
+    --primary-hover: 258 44% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 260 36% 95%;
+    --secondary-foreground: 255 19% 13%;
+    --muted: 260 36% 95%;
+    --muted-foreground: 256 9% 42%;
+    --accent: 260 36% 95%;
+    --accent-foreground: 255 19% 13%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 92%;
-    --input: 240 5.9% 90%;
-    --ring: 259 43% 56%;
+    --border: 261 30% 91%;
+    --input: 261 25% 88%;
+    --ring: 258 44% 50%;
+    --reply: #2467b8;
+    --repost: #15734a;
+    --like: #c8313a;
+    --zap: #8d6000;
+    --mention: #b0357c;
+    --bookmark: #b04a00;
+    --sidebar-lightness: 32%;
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
@@ -171,27 +193,34 @@
     --radius: 0.75rem;
   }
   .dark {
-    --surface-background: 240 10% 3.9%;
-    --background: 0 0% 9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 12%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 12%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 259 43% 56%;
-    --primary-hover: 259 43% 65%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
+    --surface-background: 255 22% 7%;
+    --background: 252 17% 11%;
+    --foreground: 258 31% 94%;
+    --card: 252 17% 11%;
+    --card-foreground: 258 31% 94%;
+    --popover: 253 16% 14%;
+    --popover-foreground: 258 31% 94%;
+    --primary: 258 74% 77%;
+    --primary-hover: 258 74% 83%;
+    --primary-foreground: 252 17% 11%;
+    --secondary: 254 15% 17%;
+    --secondary-foreground: 258 31% 94%;
+    --muted: 254 15% 17%;
+    --muted-foreground: 256 13% 66%;
+    --accent: 254 15% 17%;
+    --accent-foreground: 258 31% 94%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 18%;
-    --input: 240 3.7% 15.9%;
-    --ring: 259 43% 56%;
+    --border: 252 15% 19%;
+    --input: 252 15% 21%;
+    --ring: 258 74% 77%;
+    --reply: #7db4f5;
+    --repost: #62cf9a;
+    --like: #ff7b80;
+    --zap: #f0c04a;
+    --mention: #f08cc4;
+    --bookmark: #f7a05c;
+    --sidebar-lightness: 20%;
     --chart-1: 220 70% 50%;
     --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
@@ -202,8 +231,9 @@
   .dark.pure-black {
     --surface-background: 0 0% 0%;
     --background: 0 0% 0%;
-    --card: 0 0% 5%;
-    --popover: 0 0% 5%;
+    --card: 252 12% 7%;
+    --popover: 252 12% 7%;
+    --sidebar-lightness: 13%;
   }
 
   .dark input[type='datetime-local']::-webkit-calendar-picker-indicator {
@@ -228,6 +258,54 @@ html body[data-scroll-locked] {
   overflow: clip !important;
 }
 
+/* Deck columns each have their own hue; it stands in for the accent colour inside them. */
+.column-hue {
+  --color-primary: hsl(var(--column-hue) 48% 31%);
+  --color-primary-hover: hsl(var(--column-hue) 48% 40%);
+  --color-primary-foreground: #fff;
+  --color-ring: var(--color-primary);
+  --header-tint: hsl(var(--column-hue) 70% 50%);
+}
+
+.dark .column-hue {
+  --color-primary: hsl(var(--column-hue) 62% 78%);
+  --color-primary-hover: hsl(var(--column-hue) 62% 85%);
+  --color-primary-foreground: hsl(252 17% 11%);
+}
+
+.page-header {
+  --page-header-color: color-mix(
+    in srgb,
+    var(--header-tint, var(--color-primary)) 20%,
+    var(--color-background)
+  );
+  --color-muted-foreground: color-mix(
+    in srgb,
+    var(--color-foreground) 74%,
+    var(--page-header-color)
+  );
+  background-color: var(--page-header-color);
+}
+
+/* The side menu is a solid colour in both themes, so everything on it is light. */
+.sidebar {
+  --color-foreground: #fff;
+  --color-muted-foreground: rgb(255 255 255 / 0.76);
+  --color-background: rgb(255 255 255 / 0.2);
+  --color-surface-background: rgb(255 255 255 / 0.2);
+  --color-muted: rgb(255 255 255 / 0.12);
+  --color-secondary: rgb(255 255 255 / 0.14);
+  --color-secondary-foreground: #fff;
+  --color-accent: rgb(255 255 255 / 0.12);
+  --color-accent-foreground: #fff;
+  --color-border: rgb(255 255 255 / 0.22);
+  --color-primary: #ffc83d;
+  --color-primary-hover: #ffd669;
+  --color-primary-foreground: #2b1a00;
+  --color-ring: #fff;
+  color: #fff;
+}
+
 .clickable {
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -249,6 +327,14 @@ html body[data-scroll-locked] {
 @media (hover: hover) and (pointer: fine) {
   .clickable:hover {
     background-color: hsl(var(--muted) / 0.4);
+  }
+
+  .page-header .clickable:hover {
+    background-color: color-mix(in srgb, var(--color-foreground) 8%, transparent);
+  }
+
+  .sidebar .clickable:hover {
+    background-color: rgb(255 255 255 / 0.12);
   }
 }
 

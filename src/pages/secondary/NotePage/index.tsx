@@ -22,7 +22,6 @@ import Username from '@/components/Username'
 import WebPreview from '@/components/WebPreview'
 import { parseYoutubeUrl } from '@/components/YoutubeEmbeddedPlayer'
 import { Card } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ExtendedKind } from '@/constants'
 import { isRepostEvent, useFetchEvent, useRepostTarget } from '@/hooks'
@@ -149,7 +148,7 @@ const NotePage = forwardRef<TPageRef, { id?: string; index?: number }>(({ id, in
 
   if (!event && (isFetching || isResolvingRepostTarget)) {
     return (
-      <SecondaryPageLayout ref={layoutRef} index={index} title={t('Note')}>
+      <SecondaryPageLayout canvas ref={layoutRef} index={index} title={t('Note')}>
         <div className="px-4 pt-3">
           <div className="flex items-center gap-2">
             <UserAvatarSkeleton className="h-10 w-10" />
@@ -176,7 +175,13 @@ const NotePage = forwardRef<TPageRef, { id?: string; index?: number }>(({ id, in
   }
   if (!event) {
     return (
-      <SecondaryPageLayout ref={layoutRef} index={index} title={t('Note')} displayScrollToTopButton>
+      <SecondaryPageLayout
+        canvas
+        ref={layoutRef}
+        index={index}
+        title={t('Note')}
+        displayScrollToTopButton
+      >
         <NotFound bech32Id={id} />
       </SecondaryPageLayout>
     )
@@ -184,13 +189,14 @@ const NotePage = forwardRef<TPageRef, { id?: string; index?: number }>(({ id, in
 
   return (
     <SecondaryPageLayout
+      canvas
       ref={layoutRef}
       index={index}
       title={t('Note')}
       controls={<FullscreenButton path={toNote(id ?? event)} />}
       displayScrollToTopButton
     >
-      <div>
+      <div className="bg-card mx-(--card-inset) my-2 rounded-lg pb-3 shadow-xs">
         {rootITag && (
           <div className="px-4 pt-3">
             <ExternalRoot value={rootITag[1]} />
@@ -254,7 +260,6 @@ const NotePage = forwardRef<TPageRef, { id?: string; index?: number }>(({ id, in
           />
         </div>
       </div>
-      <Separator className="mt-3" />
       <NoteInteractions key={`note-interactions-${event.id}`} event={event} opPubkey={opPubkey} />
     </SecondaryPageLayout>
   )

@@ -23,7 +23,7 @@ export default function FeedContent({ showRelayDetails = false }: { showRelayDet
   return (
     <>
       {showRelayDetails && feedInfo.feedType === 'relay' && !!feedInfo.id && (
-        <RelayInfo url={feedInfo.id!} className="mb-2 pt-3" />
+        <RelayInfo url={feedInfo.id!} className="bg-card pt-3 pb-2" />
       )}
       <RelaysFeed />
     </>

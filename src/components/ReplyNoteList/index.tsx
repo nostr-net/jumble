@@ -76,9 +76,11 @@ function Item({ reply, opPubkey }: { reply: NEvent; opPubkey?: string }) {
   const key = useMemo(() => getEventKey(reply), [reply])
 
   return (
-    <div className="relative border-b">
-      <ReplyNote event={reply} opPubkey={opPubkey} />
-      <SubReplies parentKey={key} opPubkey={opPubkey} />
+    <div className="px-(--card-inset) pt-2">
+      <div className="bg-card relative overflow-hidden rounded-lg shadow-xs">
+        <ReplyNote event={reply} opPubkey={opPubkey} />
+        <SubReplies parentKey={key} opPubkey={opPubkey} />
+      </div>
     </div>
   )
 }

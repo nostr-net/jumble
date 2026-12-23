@@ -17,7 +17,7 @@ export function HighlightNotification({
   return (
     <Notification
       notificationId={notification.id}
-      icon={<Highlighter size={24} className="text-orange-400" />}
+      icon={<Highlighter size={24} className="text-bookmark" />}
       sender={notification.pubkey}
       sentAt={notification.created_at}
       targetEvent={notification}

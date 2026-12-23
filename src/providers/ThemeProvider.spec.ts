@@ -28,9 +28,9 @@ afterEach(async () => {
 describe('initial app theme', () => {
   it.each([
     ['light', false, 'light', '#FFFFFF'],
-    ['dark', false, 'dark', '#171717'],
+    ['dark', false, 'dark', '#1A1822'],
     ['pure-black', false, 'pure-black', '#000000'],
-    ['system', true, 'dark', '#171717'],
+    ['system', true, 'dark', '#1A1822'],
     ['system', false, 'light', '#FFFFFF']
   ] as const)(
     'renders %s with system dark=%s without a light-theme flash',

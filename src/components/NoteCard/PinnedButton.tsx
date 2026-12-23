@@ -15,7 +15,7 @@ export default function PinnedButton({ event }: { event: NostrEvent }) {
 
   if (event.pubkey !== pubkey) {
     return (
-      <div className="mb-1 flex h-fit items-center gap-1 px-4 py-0 text-sm text-primary">
+      <div className="text-primary mb-1 flex h-fit items-center gap-1 py-0 text-sm">
         <Pin size={16} className="shrink-0" />
         {t('Pinned')}
       </div>
@@ -24,7 +24,7 @@ export default function PinnedButton({ event }: { event: NostrEvent }) {
 
   return (
     <Button
-      className="mb-1 flex h-fit items-center gap-1 px-4 py-0.5 text-sm text-primary"
+      className="text-primary mb-1 flex h-fit items-center gap-1 px-0 py-0.5 text-sm"
       variant="link"
       onClick={(e) => {
         e.stopPropagation()

@@ -149,6 +149,7 @@ const SearchPage = forwardRef<TPageRef>((_, ref) => {
 
   return (
     <PrimaryPageLayout
+      canvas
       ref={layoutRef}
       pageName="search"
       titlebar={searchBar}
@@ -172,7 +173,7 @@ const SearchPage = forwardRef<TPageRef>((_, ref) => {
               topRef.current?.scrollIntoView({ behavior: 'instant' })
             }}
           />
-          <div ref={topRef} className="scroll-mt-24.25" />
+          <div ref={topRef} className="scroll-mt-(--sticky-top)" />
           {tabContent}
         </>
       )}

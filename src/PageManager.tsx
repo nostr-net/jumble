@@ -381,7 +381,10 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
         if (!strip) return
         const maxScroll = strip.scrollWidth - strip.clientWidth
         const isRtl = getComputedStyle(strip).direction === 'rtl'
-        strip.scrollTo({ left: isRtl ? -maxScroll : maxScroll, behavior: getScrollBehavior('smooth') })
+        strip.scrollTo({
+          left: isRtl ? -maxScroll : maxScroll,
+          behavior: getScrollBehavior('smooth')
+        })
       })
     })
   }
@@ -455,6 +458,11 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                 className={cn(
                   'w-full',
                   !enableSingleColumnLayout && 'bg-surface-background flex h-(--vh)',
+                  enableSingleColumnLayout && !isSmallScreen && 'bg-surface-background',
+                  // Panels stand apart from each other already, so cards fill them.
+                  !enableSingleColumnLayout &&
+                    themeSetting !== 'pure-black' &&
+                    '[--card-inset:0px]',
                   !enableSingleColumnLayout && !enableDeckLayout && 'max-w-[1920px]',
                   enableSingleColumnLayout && !isSmallScreen && 'wide:justify-around flex'
                 )}
@@ -487,7 +495,7 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                   className={cn(
                     !enableSingleColumnLayout && 'flex min-w-0 flex-1',
                     enableDeckLayout && 'overflow-x-auto',
-                    enableDeckLayout && themeSetting !== 'pure-black' && 'gap-2 py-2 pe-2',
+                    enableDeckLayout && themeSetting !== 'pure-black' && 'gap-2 p-2',
                     enableSingleColumnLayout && 'contents'
                   )}
                 >
@@ -503,7 +511,7 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                         !enableSingleColumnLayout &&
                           !enableDeckLayout &&
                           themeSetting !== 'pure-black' &&
-                          'gap-2 py-2 pe-2',
+                          'gap-2 p-2',
                         enableDeckLayout && 'h-full max-w-[640px] min-w-[360px] flex-1 basis-0',
                         enableSingleColumnLayout &&
                           !isSmallScreen &&
@@ -512,11 +520,7 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                     >
                       <div
                         id="primary-page-panel"
-                        className={cn(
-                          panelClassName,
-                          !enableSingleColumnLayout && themeSetting !== 'pure-black' && 'shadow-lg',
-                          enableDeckLayout && 'h-full w-full'
-                        )}
+                        className={cn(panelClassName, enableDeckLayout && 'h-full w-full')}
                         style={{ display: primaryVisible ? undefined : 'none' }}
                       >
                         {primaryPages.map(({ name, element, props }) => (
@@ -534,10 +538,6 @@ export function PageManager({ maxStackSize = 5 }: { maxStackSize?: number }) {
                         className={cn(
                           panelClassName,
                           !enableSingleColumnLayout && secondaryStack.length === 0 && 'bg-surface',
-                          !enableSingleColumnLayout &&
-                            themeSetting !== 'pure-black' &&
-                            secondaryStack.length > 0 &&
-                            'shadow-lg',
                           enableDeckLayout && 'h-full w-full'
                         )}
                         style={{

@@ -98,7 +98,7 @@ function createWindow() {
     minHeight: 480,
     title: 'Jumble',
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#171717' : '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1a1822' : '#ffffff',
     webPreferences: {
       preload: path.join(MAIN_DIST, 'preload', 'index.cjs'),
       contextIsolation: true,

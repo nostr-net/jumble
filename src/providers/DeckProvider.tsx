@@ -1,3 +1,4 @@
+import { pickColumnHue } from '@/lib/deck'
 import { randomId } from '@/lib/utils'
 import storage from '@/services/local-storage.service'
 import { TDeck, TDeckColumn, TDeckState, TFeedInfo } from '@/types'
@@ -131,7 +132,10 @@ export function DeckProvider({ children }: { children: React.ReactNode }) {
   const addColumn = useCallback((feedInfo?: TFeedInfo) => {
     const id = randomId()
     setState((prev) =>
-      mapActiveDeck(prev, (columns) => [...columns, { id, feedInfo: feedInfo ?? null }])
+      mapActiveDeck(prev, (columns) => [
+        ...columns,
+        { id, feedInfo: feedInfo ?? null, hue: pickColumnHue(columns) }
+      ])
     )
     return id
   }, [])

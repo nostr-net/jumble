@@ -56,7 +56,7 @@ export default function EmojiPackList() {
 
   if (eventIds.length === 0) {
     return (
-      <div className="mt-2 text-center text-sm text-muted-foreground">
+      <div className="text-muted-foreground mt-2 text-center text-sm">
         {t('no emoji packs found')}
       </div>
     )
@@ -75,7 +75,7 @@ function EmojiPackNote({ eventId }: { eventId: string }) {
   const { event, isFetching } = useFetchEvent(eventId)
 
   if (isFetching) {
-    return <NoteCardLoadingSkeleton className="border-b" />
+    return <NoteCardLoadingSkeleton />
   }
 
   if (!event) {

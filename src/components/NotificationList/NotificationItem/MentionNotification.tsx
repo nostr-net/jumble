@@ -37,11 +37,11 @@ export function MentionNotification({
       notificationId={notification.id}
       icon={
         showReplyIcon ? (
-          <MessageCircle size={24} className="text-blue-400" />
+          <MessageCircle size={24} className="text-reply" />
         ) : isMention ? (
-          <AtSign size={24} className="text-pink-400" />
+          <AtSign size={24} className="text-mention" />
         ) : (
-          <Quote size={24} className="text-green-400" />
+          <Quote size={24} className="text-repost" />
         )
       }
       sender={notification.pubkey}

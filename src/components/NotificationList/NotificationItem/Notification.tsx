@@ -77,7 +77,7 @@ export default function Notification({
   if (notificationListStyle === NOTIFICATION_LIST_STYLE.COMPACT) {
     return (
       <NavigableCard
-        className="flex cursor-pointer items-center justify-between px-4 py-2"
+        className="bg-card clickable mx-(--card-inset) mt-1 flex cursor-pointer items-center justify-between rounded-lg px-4 py-2"
         to={to}
         onNavigate={markAsRead}
       >
@@ -112,7 +112,7 @@ export default function Notification({
             />
           )}
         </div>
-        <div className="shrink-0 text-muted-foreground">
+        <div className="text-muted-foreground shrink-0">
           <FormattedTimestamp timestamp={sentAt} short />
         </div>
       </NavigableCard>
@@ -132,31 +132,39 @@ export default function Notification({
 
   return (
     <NavigableCard
-      className="clickable flex cursor-pointer items-start gap-2 border-b px-4 py-2"
+      className="bg-card group mx-(--card-inset) mt-2 flex cursor-pointer items-start gap-2.5 rounded-lg px-4 py-3 shadow-xs"
       to={to}
       onNavigate={markAsRead}
     >
-      <div className="mt-1.5 flex items-center gap-2">
-        {icon}
-        <UserAvatar userId={sender} size="medium" />
-      </div>
+      {autoLoadProfilePicture ? (
+        <div className="relative shrink-0">
+          <UserAvatar userId={sender} size="normal" />
+          <div className="bg-card pointer-events-none absolute -end-1.5 top-6 flex size-5.5 items-center justify-center overflow-hidden rounded-full **:min-w-0! **:text-xs! [&_img]:size-3.5! [&_svg]:size-3.5!">
+            {icon}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-0.5 shrink-0">{icon}</div>
+      )}
       <div className="w-0 flex-1">
         <div className="flex items-center justify-between gap-1">
           <div className="flex min-w-0 flex-1 items-center gap-1">
             <Username
               userId={sender}
-              className="min-w-0 max-w-fit flex-1 truncate font-semibold"
+              className="max-w-fit min-w-0 flex-1 truncate font-semibold"
               skeletonClassName="h-4"
             />
             <TrustScoreBadge pubkey={sender} />
             {displayDescription && (
-              <div className="text-muted-foreground min-w-0 shrink text-sm">{displayDescription}</div>
+              <div className="text-muted-foreground min-w-0 shrink text-sm">
+                {displayDescription}
+              </div>
             )}
           </div>
           <div className="flex shrink-0 items-center">
             {unread && (
               <button
-                className="m-0.5 size-3 shrink-0 rounded-full bg-primary transition-all hover:ring-4 hover:ring-primary/20"
+                className="bg-primary hover:ring-primary/20 m-0.5 size-3 shrink-0 rounded-full transition-all hover:ring-4"
                 title={t('Mark as read')}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -164,10 +172,7 @@ export default function Notification({
                 }}
               />
             )}
-            <ProfileOptions
-              pubkey={sender}
-              triggerStyle="note-options"
-            />
+            <ProfileOptions pubkey={sender} triggerStyle="note-options" />
           </div>
         </div>
         {middle}
@@ -188,7 +193,7 @@ export default function Notification({
             />
           </div>
         )}
-        <FormattedTimestamp timestamp={sentAt} className="shrink-0 text-sm text-muted-foreground" />
+        <FormattedTimestamp timestamp={sentAt} className="text-muted-foreground shrink-0 text-sm" />
         {showStats && targetEvent && <StuffStats stuff={targetEvent} className="mt-1" />}
       </div>
     </NavigableCard>

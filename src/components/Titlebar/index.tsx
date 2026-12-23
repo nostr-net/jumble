@@ -1,4 +1,29 @@
 import { cn } from '@/lib/utils'
+import { createContext, ReactNode, useContext, useMemo, useState } from 'react'
+
+type TTitlebarSlot = {
+  node: HTMLElement | null
+  setNode: (node: HTMLElement | null) => void
+}
+
+const TitlebarSlotContext = createContext<TTitlebarSlot | null>(null)
+
+/** Lets the feed on a page put its tabs into the page's titlebar. */
+export function TitlebarSlotProvider({ children }: { children: ReactNode }) {
+  const [node, setNode] = useState<HTMLElement | null>(null)
+  const value = useMemo(() => ({ node, setNode }), [node])
+  return <TitlebarSlotContext.Provider value={value}>{children}</TitlebarSlotContext.Provider>
+}
+
+/** Marks where the tabs go. Without it, they get a bar of their own below the titlebar. */
+export function TitlebarSlot() {
+  const slot = useContext(TitlebarSlotContext)
+  return <div ref={slot?.setNode} className="flex shrink-0 grow items-center" />
+}
+
+export function useTitlebarSlot() {
+  return useContext(TitlebarSlotContext)?.node ?? null
+}
 
 export function Titlebar({
   children,
@@ -12,8 +37,8 @@ export function Titlebar({
   return (
     <div
       className={cn(
-        'bg-background sticky top-0 z-40 h-12 w-full select-none [&_svg]:size-5 [&_svg]:shrink-0',
-        !hideBottomBorder && 'border-b',
+        'page-header sticky top-0 z-40 h-12 w-full select-none [&_svg]:size-5 [&_svg]:shrink-0',
+        !hideBottomBorder && 'border-foreground/5 border-b',
         className
       )}
     >

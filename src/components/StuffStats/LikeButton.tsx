@@ -175,7 +175,7 @@ export default function LikeButton({ stuff }: { stuff: Event | string }) {
   const trigger = (
     <button
       ref={triggerRef}
-      className="text-muted-foreground flex h-full cursor-pointer items-center gap-1 px-3 select-none [-webkit-touch-callout:none] enabled:hover:text-red-400"
+      className="text-muted-foreground enabled:hover:text-like flex h-full cursor-pointer items-center gap-1 px-3 select-none [-webkit-touch-callout:none]"
       title={t('Like')}
       disabled={liking}
       onClick={handleClick}

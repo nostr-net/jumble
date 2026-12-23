@@ -18,7 +18,7 @@ export default function PostButton({ collapse }: { collapse: boolean }) {
           checkLogin(openNewPost)
         }}
         variant="default"
-        className={cn('bg-primary gap-2', !collapse && 'justify-center')}
+        className={cn('bg-primary gap-2 font-semibold', !collapse && 'justify-center')}
         collapse={collapse}
       >
         <PencilLine />

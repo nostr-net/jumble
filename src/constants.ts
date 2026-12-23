@@ -351,16 +351,16 @@ export const PRIMARY_COLORS = {
   DEFAULT: {
     name: 'Default',
     light: {
-      primary: '259 43% 56%',
-      'primary-hover': '259 43% 65%',
-      'primary-foreground': '0 0% 98%',
-      ring: '259 43% 56%'
+      primary: '258 44% 50%',
+      'primary-hover': '258 44% 58%',
+      'primary-foreground': '0 0% 100%',
+      ring: '258 44% 50%'
     },
     dark: {
-      primary: '259 43% 56%',
-      'primary-hover': '259 43% 65%',
-      'primary-foreground': '240 5.9% 10%',
-      ring: '259 43% 56%'
+      primary: '258 74% 77%',
+      'primary-hover': '258 74% 83%',
+      'primary-foreground': '252 17% 11%',
+      ring: '258 74% 77%'
     }
   },
   RED: {
@@ -372,10 +372,10 @@ export const PRIMARY_COLORS = {
       ring: '0 65% 55%'
     },
     dark: {
-      primary: '0 65% 55%',
-      'primary-hover': '0 65% 65%',
+      primary: '0 65% 62%',
+      'primary-hover': '0 65% 69%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '0 65% 55%'
+      ring: '0 65% 62%'
     }
   },
   ORANGE: {
@@ -492,10 +492,10 @@ export const PRIMARY_COLORS = {
       ring: '200 70% 40%'
     },
     dark: {
-      primary: '200 70% 40%',
-      'primary-hover': '200 70% 50%',
+      primary: '200 70% 46%',
+      'primary-hover': '200 70% 53%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '200 70% 40%'
+      ring: '200 70% 46%'
     }
   },
   SKY: {
@@ -507,10 +507,10 @@ export const PRIMARY_COLORS = {
       ring: '210 70% 50%'
     },
     dark: {
-      primary: '210 70% 50%',
-      'primary-hover': '210 70% 60%',
+      primary: '210 70% 54%',
+      'primary-hover': '210 70% 61%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '210 70% 50%'
+      ring: '210 70% 54%'
     }
   },
   BLUE: {
@@ -522,10 +522,10 @@ export const PRIMARY_COLORS = {
       ring: '220 80% 50%'
     },
     dark: {
-      primary: '220 80% 50%',
-      'primary-hover': '220 80% 60%',
+      primary: '220 80% 62%',
+      'primary-hover': '220 80% 69%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '220 80% 50%'
+      ring: '220 80% 62%'
     }
   },
   INDIGO: {
@@ -537,10 +537,10 @@ export const PRIMARY_COLORS = {
       ring: '230 80% 50%'
     },
     dark: {
-      primary: '230 80% 50%',
-      'primary-hover': '230 80% 60%',
+      primary: '230 80% 67%',
+      'primary-hover': '230 80% 74%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '230 80% 50%'
+      ring: '230 80% 67%'
     }
   },
   VIOLET: {
@@ -552,10 +552,10 @@ export const PRIMARY_COLORS = {
       ring: '250 80% 50%'
     },
     dark: {
-      primary: '250 80% 50%',
-      'primary-hover': '250 80% 60%',
+      primary: '250 80% 70%',
+      'primary-hover': '250 80% 77%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '250 80% 50%'
+      ring: '250 80% 70%'
     }
   },
   PURPLE: {
@@ -567,10 +567,10 @@ export const PRIMARY_COLORS = {
       ring: '280 80% 50%'
     },
     dark: {
-      primary: '280 80% 50%',
-      'primary-hover': '280 80% 60%',
+      primary: '280 80% 64%',
+      'primary-hover': '280 80% 71%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '280 80% 50%'
+      ring: '280 80% 64%'
     }
   },
   FUCHSIA: {
@@ -582,10 +582,10 @@ export const PRIMARY_COLORS = {
       ring: '310 80% 50%'
     },
     dark: {
-      primary: '310 80% 50%',
-      'primary-hover': '310 80% 60%',
+      primary: '310 80% 56%',
+      'primary-hover': '310 80% 63%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '310 80% 50%'
+      ring: '310 80% 56%'
     }
   },
   PINK: {
@@ -612,10 +612,10 @@ export const PRIMARY_COLORS = {
       ring: '350 80% 60%'
     },
     dark: {
-      primary: '350 80% 60%',
-      'primary-hover': '350 80% 70%',
+      primary: '350 80% 61%',
+      'primary-hover': '350 80% 68%',
       'primary-foreground': '240 5.9% 10%',
-      ring: '350 80% 60%'
+      ring: '350 80% 61%'
     }
   }
 } as const

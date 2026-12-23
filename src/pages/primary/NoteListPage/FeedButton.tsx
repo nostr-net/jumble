@@ -7,6 +7,7 @@ import { COMMUNITY_RELAY_SETS, COMMUNITY_RELAYS, IS_COMMUNITY_MODE } from '@/con
 import { getFeedFilter, parseListAddress } from '@/lib/feed-source'
 import { simplifyUrl } from '@/lib/url'
 import { cn } from '@/lib/utils'
+import { useNarrowLayout } from '@/providers/ColumnLayoutProvider'
 import { useFavoriteRelays } from '@/providers/FavoriteRelaysProvider'
 import { useFeed } from '@/providers/FeedProvider'
 import { useScreenSize } from '@/providers/ScreenSizeProvider'
@@ -146,6 +147,8 @@ const FeedSwitcherTrigger = forwardRef<
   const { t } = useTranslation()
   const { feedInfo, relayUrls } = useFeed()
   const { relaySets } = useFavoriteRelays()
+  // The titlebar also holds the tabs and filters; the name needs the room more than its icon.
+  const narrow = useNarrowLayout()
   const activeRelaySet = useMemo(() => {
     return feedInfo?.feedType === 'relays' && feedInfo.id
       ? (relaySets.find((set) => set.id === feedInfo.id) ??
@@ -225,15 +228,23 @@ const FeedSwitcherTrigger = forwardRef<
     <div
       className={cn(
         'clickable flex items-center',
-        compact ? 'bg-muted h-8 gap-1.5 rounded-full ps-1 pe-1.5' : 'h-full gap-2 rounded-xl px-3',
+        compact ? 'bg-card h-8 gap-1.5 rounded-full px-2.5' : 'h-full rounded-xl px-3',
+        !compact && (narrow ? 'gap-1' : 'gap-2'),
         !clickable && 'cursor-default!',
         className
       )}
       ref={ref}
       {...props}
     >
-      <div className="shrink-0">{icon}</div>
-      <div className={cn('truncate font-semibold', compact ? 'text-sm' : 'text-lg')}>{title}</div>
+      {!narrow && <div className="shrink-0">{icon}</div>}
+      <div
+        className={cn(
+          'truncate font-semibold',
+          compact ? 'text-sm' : narrow ? 'text-[0.9375rem]' : 'text-lg'
+        )}
+      >
+        {title}
+      </div>
       {clickable && <ChevronDown className={compact ? 'size-3!' : ''} />}
     </div>
   )

@@ -148,6 +148,7 @@ const NoteListPage = forwardRef(({ index }: { index?: number }, ref) => {
 
   return (
     <SecondaryPageLayout
+      canvas
       ref={ref}
       index={index}
       title={title}

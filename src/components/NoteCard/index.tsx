@@ -73,24 +73,13 @@ export default memo(NoteCard)
 
 export function NoteCardLoadingSkeleton({ className }: { className?: string }) {
   return (
-    <div className={cn('px-4 py-3', className)}>
-      <div className="flex items-center gap-2">
+    <div className={cn('px-(--card-inset) pt-2', className)}>
+      <div className="bg-card flex gap-2.5 rounded-lg px-4 py-3 shadow-xs">
         <UserAvatarSkeleton className="h-10 w-10" />
-        <div className={`w-0 flex-1`}>
-          <div className="py-1">
-            <Skeleton className="h-4 w-16" />
-          </div>
-          <div className="py-0.5">
-            <Skeleton className="h-4 w-12" />
-          </div>
-        </div>
-      </div>
-      <div className="pt-2">
-        <div className="my-1">
-          <Skeleton className="my-1 mt-2 h-4 w-full" />
-        </div>
-        <div className="my-1">
-          <Skeleton className="my-1 h-4 w-2/3" />
+        <div className="w-0 flex-1 space-y-2.5 py-1">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-2/3" />
         </div>
       </div>
     </div>

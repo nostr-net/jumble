@@ -1,7 +1,7 @@
 import { getScrollBehavior } from '@/lib/motion'
 import FeedTabsCustomizeDialog from '@/components/FeedTabsCustomizeDialog'
 import NoteList, { TNoteListRef } from '@/components/NoteList'
-import Tabs from '@/components/Tabs'
+import FeedTabs from '@/components/FeedTabs'
 import TrustScoreFilter from '@/components/TrustScoreFilter'
 import UserAggregationList, { TUserAggregationListRef } from '@/components/UserAggregationList'
 import { prefersTouchInteraction } from '@/lib/device'
@@ -11,7 +11,6 @@ import { useUserTrust } from '@/providers/UserTrustProvider'
 import { TFeedSubRequest, TFeedTabConfig } from '@/types'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import KindFilter from '../KindFilter'
-import { RefreshButton } from '../RefreshButton'
 
 export default function NormalFeed({
   feedId,
@@ -96,24 +95,24 @@ export default function NormalFeed({
 
   return (
     <>
-      <Tabs
+      <FeedTabs
         value={selectedTab?.id ?? ''}
         tabs={visibleTabs.map((tab) => ({ value: tab.id, label: tab.label }))}
         onTabChange={handleListModeChange}
         onCustomize={() => setCustomizeOpen(true)}
+        onRefresh={
+          prefersTouch
+            ? undefined
+            : () => {
+                if (is24hMode) {
+                  userAggregationListRef.current?.refresh()
+                } else {
+                  noteListRef.current?.refresh()
+                }
+              }
+        }
         options={
           <>
-            {!prefersTouch && (
-              <RefreshButton
-                onClick={() => {
-                  if (is24hMode) {
-                    userAggregationListRef.current?.refresh()
-                  } else {
-                    noteListRef.current?.refresh()
-                  }
-                }}
-              />
-            )}
             {showTrustScoreFilter && (
               <TrustScoreFilter filterId={feedId} onOpenChange={handleTrustFilterOpenChange} />
             )}
@@ -128,7 +127,7 @@ export default function NormalFeed({
         }
         active={trustFilterOpen}
       />
-      <div ref={topRef} className="scroll-mt-24.25" />
+      <div ref={topRef} className="scroll-mt-(--sticky-top)" />
       {selectedTab ? (
         is24hMode ? (
           <UserAggregationList

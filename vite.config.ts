@@ -59,7 +59,7 @@ export default defineConfig(({ mode }) => ({
         start_url: '/',
         display: 'standalone',
         background_color: '#FFFFFF',
-        theme_color: '#171717',
+        theme_color: '#1A1822',
         description: packageJson.description
       }
     })

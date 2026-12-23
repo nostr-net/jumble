@@ -11,8 +11,8 @@ export default function ZapPreview({ event, className }: { event: Event; classNa
 
   return (
     <div className={cn('flex! items-center gap-1 truncate', className)}>
-      <Zap size={14} className="shrink-0 fill-yellow-400 text-yellow-400" />
-      <span className="shrink-0 text-yellow-500">
+      <Zap size={14} className="fill-zap text-zap shrink-0" />
+      <span className="text-zap shrink-0">
         {info?.amount ? `${formatAmount(info.amount)} ${t('sats')}` : t('Zap')}
       </span>
       {info?.comment && <span className="truncate">{info.comment}</span>}

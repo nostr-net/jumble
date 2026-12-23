@@ -1,6 +1,7 @@
 import { ExtendedKind } from '@/constants'
 import { getEventAuthorPubkey, getEventFeedTimestamp, getParentStuff } from '@/lib/event'
 import { generateBech32IdFromATag, generateBech32IdFromETag, tagNameEquals } from '@/lib/tag'
+import { cn } from '@/lib/utils'
 import { useNarrowLayout } from '@/providers/ColumnLayoutProvider'
 import { Event, kinds } from 'nostr-tools'
 import { memo, useMemo } from 'react'
@@ -29,6 +30,7 @@ function Note({
   hideParentNotePreview = false,
   showFull = false,
   hideHeader = false,
+  gutter = false,
   opPubkey
 }: {
   event: Event
@@ -38,10 +40,12 @@ function Note({
   hideParentNotePreview?: boolean
   showFull?: boolean
   hideHeader?: boolean
+  /** Puts the avatar in the margin, next to the text instead of above it. */
+  gutter?: boolean
   opPubkey?: string
 }) {
   const { t } = useTranslation()
-  const isSmallScreen = useNarrowLayout()
+  const narrow = useNarrowLayout()
   const { parentEventId, parentExternalContent } = useMemo(() => {
     return getParentStuff(event)
   }, [event])
@@ -57,36 +61,61 @@ function Note({
   }, [event])
   const displayTimestamp = useMemo(() => getEventFeedTimestamp(event), [event])
 
-  return (
-    <div className={className}>
+  const avatar = <UserAvatar userId={displayPubkey} size={size === 'small' ? 'xSmall' : 'normal'} />
+  const badges = (
+    <>
+      <FollowingBadge pubkey={displayPubkey} />
+      <MutedNoteBadge event={event} />
+      {opPubkey === displayPubkey && <OpBadge />}
+      <TrustScoreBadge pubkey={displayPubkey} />
+      <ProtectedBadge event={event} />
+    </>
+  )
+
+  const body = (
+    <>
       {!hideHeader && (
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <UserAvatar userId={displayPubkey} size={size === 'small' ? 'medium' : 'normal'} />
-            <div className="w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
+            {!gutter && avatar}
+            {showFull ? (
+              <div className="w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Username
+                    userId={displayPubkey}
+                    className="flex truncate font-semibold"
+                    skeletonClassName="h-4"
+                  />
+                  {badges}
+                  <ClientTag event={event} />
+                </div>
+                <div className="text-muted-foreground flex items-center gap-1 text-sm">
+                  <Nip05 pubkey={displayPubkey} append="·" />
+                  <FormattedTimestamp
+                    timestamp={displayTimestamp}
+                    className="shrink-0"
+                    short={narrow}
+                  />
+                  <PowBadge event={event} className="shrink-0" />
+                </div>
+              </div>
+            ) : (
+              <div className="text-muted-foreground flex w-0 flex-1 items-center gap-1.5 text-sm">
                 <Username
                   userId={displayPubkey}
-                  className={`flex truncate font-semibold ${size === 'small' ? 'text-sm' : ''}`}
+                  className={cn(
+                    'text-foreground flex truncate font-semibold',
+                    size === 'normal' && 'text-[0.9375rem]'
+                  )}
                   skeletonClassName={size === 'small' ? 'h-3' : 'h-4'}
                 />
-                <FollowingBadge pubkey={displayPubkey} />
-                <MutedNoteBadge event={event} />
-                {opPubkey === displayPubkey && <OpBadge />}
-                <TrustScoreBadge pubkey={displayPubkey} />
-                <ProtectedBadge event={event} />
+                {badges}
+                <Nip05 pubkey={displayPubkey} iconOnly={narrow} className="min-w-0 shrink-9" />
+                <FormattedTimestamp timestamp={displayTimestamp} className="shrink-0" short />
+                <PowBadge event={event} className="shrink-0" />
                 <ClientTag event={event} />
               </div>
-              <div className="text-muted-foreground flex items-center gap-1 text-sm">
-                <Nip05 pubkey={displayPubkey} append="·" />
-                <FormattedTimestamp
-                  timestamp={displayTimestamp}
-                  className="shrink-0"
-                  short={isSmallScreen}
-                />
-                <PowBadge event={event} className="shrink-0" />
-              </div>
-            </div>
+            )}
           </div>
           <div className="flex shrink-0 items-center">
             <TranslateButton
@@ -95,7 +124,10 @@ function Note({
               className={size === 'normal' ? '' : 'pe-0'}
             />
             {size === 'normal' && (
-              <NoteOptions event={event} className="shrink-0 py-1 [&_svg]:size-5" />
+              <NoteOptions
+                event={event}
+                className={cn('shrink-0 [&_svg]:size-5', !gutter && 'py-1')}
+              />
             )}
           </div>
         </div>
@@ -104,7 +136,7 @@ function Note({
         <ParentNotePreview
           eventId={parentEventId}
           externalContent={parentExternalContent}
-          className="mt-2"
+          className={gutter ? 'mt-1' : 'mt-2'}
         />
       )}
       {reactionTargetEventId && (
@@ -115,6 +147,15 @@ function Note({
         />
       )}
       <NoteContent event={event} originalNoteId={originalNoteId} showFull={showFull} size={size} />
+    </>
+  )
+
+  if (!gutter) return <div className={className}>{body}</div>
+
+  return (
+    <div className={cn('flex gap-2.5', className)}>
+      {avatar}
+      <div className="w-0 flex-1 text-[0.9375rem] leading-[1.45]">{body}</div>
     </div>
   )
 }

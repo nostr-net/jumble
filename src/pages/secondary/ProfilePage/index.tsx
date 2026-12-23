@@ -12,6 +12,7 @@ const ProfilePage = forwardRef(({ id, index }: { id?: string; index?: number }, 
 
   return (
     <SecondaryPageLayout
+      canvas
       index={index}
       title={profile?.username}
       controlsWidth={profile?.pubkey !== accountPubkey ? '5rem' : undefined}

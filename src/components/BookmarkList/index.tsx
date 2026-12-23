@@ -62,7 +62,7 @@ export default function BookmarkList() {
 
   if (eventIds.length === 0) {
     return (
-      <div className="mt-2 text-center text-sm text-muted-foreground">
+      <div className="text-muted-foreground mt-2 text-center text-sm">
         {t('no bookmarks found')}
       </div>
     )
@@ -79,7 +79,7 @@ export default function BookmarkList() {
           <NoteCardLoadingSkeleton />
         </div>
       ) : (
-        <div className="mt-2 text-center text-sm text-muted-foreground">
+        <div className="text-muted-foreground mt-2 text-center text-sm">
           {t('no more bookmarks')}
         </div>
       )}
@@ -91,7 +91,7 @@ function BookmarkedNote({ eventId }: { eventId: string }) {
   const { event, isFetching } = useFetchEvent(eventId)
 
   if (isFetching) {
-    return <NoteCardLoadingSkeleton className="border-b" />
+    return <NoteCardLoadingSkeleton />
   }
 
   if (!event) {

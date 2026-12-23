@@ -7,7 +7,13 @@ const BookmarkPage = forwardRef(({ index }: { index?: number }, ref) => {
   const { t } = useTranslation()
 
   return (
-    <SecondaryPageLayout index={index} title={t('Bookmarks')} displayScrollToTopButton ref={ref}>
+    <SecondaryPageLayout
+      canvas
+      index={index}
+      title={t('Bookmarks')}
+      displayScrollToTopButton
+      ref={ref}
+    >
       <BookmarkList />
     </SecondaryPageLayout>
   )
