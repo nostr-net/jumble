@@ -219,7 +219,14 @@ class ClientService extends EventTarget {
   }
 
   async init() {
-    await indexedDb.iterateProfileEvents((profileEvent) => this.addUsernameToIndex(profileEvent))
+    try {
+      // indexedDb can still be unbound while this module and event.ts finish a cycle.
+      await indexedDb?.iterateProfileEvents?.((profileEvent) =>
+        this.addUsernameToIndex(profileEvent)
+      )
+    } catch (error) {
+      console.error('Failed to index stored profiles:', error)
+    }
   }
 
   get relayPool(): IRelayPool {

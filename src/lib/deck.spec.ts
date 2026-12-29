@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeDeckState } from './deck'
+import { COLUMN_HUES, normalizeDeckState, pickColumnHue } from './deck'
 
 const column = (id: unknown, feedInfo: unknown = null, hue: unknown = 168) => ({
   id,
@@ -81,4 +81,15 @@ describe('normalizeDeckState', () => {
     'rejects unusable states: %j',
     (value) => expect(normalizeDeckState(value)).toBeUndefined()
   )
+})
+
+describe('pickColumnHue', () => {
+  it('starts with the first unused hue and then fills the least used one', () => {
+    expect(pickColumnHue([])).toBe(COLUMN_HUES[0])
+    expect(pickColumnHue([{ hue: COLUMN_HUES[0] }])).toBe(COLUMN_HUES[1])
+    expect(pickColumnHue(COLUMN_HUES.map((hue) => ({ hue })))).toBe(COLUMN_HUES[0])
+    expect(pickColumnHue([...COLUMN_HUES.map((hue) => ({ hue })), { hue: COLUMN_HUES[0] }])).toBe(
+      COLUMN_HUES[1]
+    )
+  })
 })

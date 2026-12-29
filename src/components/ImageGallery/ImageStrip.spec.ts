@@ -20,6 +20,9 @@ vi.mock('../Image', () => ({
       })
     )
 }))
+vi.mock('@/services/media-size.service', () => ({
+  default: { get: () => undefined, remember: vi.fn() }
+}))
 
 let root: Root
 let container: HTMLDivElement

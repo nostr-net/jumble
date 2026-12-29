@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { FullscreenContext, fullscreenNoteAtom } from '@/components/FullscreenNote/state'
+import { getDefaultStore } from 'jotai'
 import { act, createElement } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
@@ -61,7 +63,9 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges()
   container.remove()
   portal.remove()
+  getDefaultStore().set(fullscreenNoteAtom, null)
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 describe('secondary page cards', () => {
@@ -155,5 +159,67 @@ describe('secondary page cards', () => {
     expect(window.open).not.toHaveBeenCalled()
     expect(push).toHaveBeenCalledExactlyOnceWith(path)
     expect(onNavigate).toHaveBeenCalledOnce()
+  })
+
+  it('opens a note in full screen on a second mouse click', () => {
+    vi.useFakeTimers()
+    const { content } = renderCard()
+    dispatchMouse(content, 'click', { clientX: 12, clientY: 8 })
+    expect(push).toHaveBeenCalledExactlyOnceWith(path)
+    expect(getDefaultStore().get(fullscreenNoteAtom)).toBeNull()
+
+    const down = new MouseEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 12,
+      clientY: 8
+    })
+    Object.defineProperty(down, 'pointerType', { value: 'mouse' })
+    const up = new MouseEvent('pointerup', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 12,
+      clientY: 8
+    })
+    Object.defineProperty(up, 'pointerType', { value: 'mouse' })
+    act(() => {
+      window.dispatchEvent(down)
+      window.dispatchEvent(up)
+      window.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 12, clientY: 8 })
+      )
+    })
+    expect(getDefaultStore().get(fullscreenNoteAtom)).toBe(path)
+  })
+
+  it('does not expand a note that is already shown in full screen', () => {
+    vi.useFakeTimers()
+    act(() => {
+      root.render(
+        createElement(
+          FullscreenContext.Provider,
+          { value: true },
+          createElement(NavigableCard, { to: path }, createElement('p', null, 'Open note'))
+        )
+      )
+    })
+    dispatchMouse(container.querySelector('p')!, 'click', { clientX: 12, clientY: 8 })
+    const down = new MouseEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 12,
+      clientY: 8
+    })
+    Object.defineProperty(down, 'pointerType', { value: 'mouse' })
+    act(() => {
+      window.dispatchEvent(down)
+      window.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 12, clientY: 8 })
+      )
+    })
+    expect(getDefaultStore().get(fullscreenNoteAtom)).toBeNull()
   })
 })

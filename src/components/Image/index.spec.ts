@@ -13,6 +13,9 @@ vi.mock('@/hooks/useBlossomUrl', () => ({
     markSuccess: vi.fn()
   })
 }))
+vi.mock('@/services/media-size.service', () => ({
+  default: { get: () => undefined, remember: vi.fn() }
+}))
 
 let root: Root
 let container: HTMLDivElement
