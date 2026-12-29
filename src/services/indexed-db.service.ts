@@ -245,7 +245,14 @@ class IndexedDbService {
   init(): Promise<void> {
     if (!this.initPromise) {
       this.initPromise = new Promise((resolve, reject) => {
-        const request = window.indexedDB.open('jumble', DB_VERSION)
+        // jsdom and other non-browser hosts have no IndexedDB. Stay usable with an
+        // empty store instead of rejecting during module load.
+        const indexedDB = typeof window !== 'undefined' ? window.indexedDB : undefined
+        if (!indexedDB) {
+          resolve()
+          return
+        }
+        const request = indexedDB.open('jumble', DB_VERSION)
 
         request.onerror = (event) => {
           reject(event)
